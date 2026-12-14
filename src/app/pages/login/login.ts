@@ -69,7 +69,7 @@ export class Login {
 
     try {
 
-      await firstValueFrom(
+      const response = await firstValueFrom(
         this.auth.login(
           this.email.trim(),
           this.password,
@@ -77,9 +77,10 @@ export class Login {
         )
       );
 
+      // Cada usuario entra a la primera sección que tiene habilitada
       const navigated =
         await this.router.navigateByUrl(
-          '/home'
+          this.auth.defaultRoute(response.permisos)
         );
 
       if (!navigated) {
@@ -102,8 +103,9 @@ export class Login {
       }
 
       if (httpError.status === 403) {
+        console.log(httpError)
         this.error.set(
-          'El usuario se encuentra inactivo.'
+          httpError.error.detail || 'No tenés permisos para iniciar sesión.'
         );
 
         return;

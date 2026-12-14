@@ -1,1 +1,220 @@
-<app-navbar></app-navbar>
+<p-toast position="bottom-right" />
+<section class="home-page">
+  <header class="page-header">
+    <div>
+      <span class="eyebrow">Resumen general</span>
+      <h1>Inicio</h1>
+      <p>Efectivo necesario para {{ periodLabel() }}.</p>
+    </div>
+    <div class="period-selector">
+      <label for="home_period">Período</label>
+      <div class="period-navigation">
+        <button type="button" aria-label="Mes anterior" (click)="movePeriod(-1)">
+          <i class="pi pi-chevron-left"></i></button
+        ><p-datepicker
+          inputId="home_period"
+          view="month"
+          dateFormat="mm/yy"
+          [showIcon]="true"
+          [readonlyInput]="true"
+          [ngModel]="periodDate()"
+          (ngModelChange)="changePeriod($event)"
+        /><button type="button" aria-label="Mes siguiente" (click)="movePeriod(1)">
+          <i class="pi pi-chevron-right"></i>
+        </button>
+      </div>
+    </div>
+  </header>
+  @if (dashboard(); as data) {
+    <article class="total-cash-card">
+      <div class="cash-icon"><i class="pi pi-money-bill"></i></div>
+      <div>
+        <span>Efectivo total a retirar</span><strong>{{ formatCurrency(data.total_cash) }}</strong
+        ><small>Sueldos + Reintegros IVA + Gastos + Starlink</small>
+      </div>
+    </article>
+    <section class="source-grid">
+      <article>
+        <i class="pi pi-users"></i>
+        <div>
+          <small>Sueldos</small><strong>{{ formatCurrency(data.salary_cash) }}</strong>
+        </div>
+      </article>
+      <article>
+        <i class="pi pi-receipt"></i>
+        <div>
+          <small>Reintegros IVA</small><strong>{{ formatCurrency(data.vat_cash) }}</strong>
+        </div>
+      </article>
+      <article>
+        <i class="pi pi-wallet"></i>
+        <div>
+          <small>Gastos</small><strong>{{ formatCurrency(data.expense_cash) }}</strong>
+        </div>
+      </article>
+      <article>
+        <i class="pi pi-wifi"></i>
+        <div>
+          <small>Starlink</small><strong>{{ formatCurrency(data.starlink) }}</strong>
+        </div>
+        <button
+          pButton
+          type="button"
+          [text]="true"
+          [rounded]="true"
+          aria-label="Configurar Starlink"
+          (click)="openStarlink()"
+        >
+          <i class="pi pi-pencil"></i>
+        </button>
+      </article>
+    </section>
+    <section class="overview-grid">
+      <article class="overview-card">
+        <span class="overview-icon employees"><i class="pi pi-users"></i></span>
+        <div>
+          <small>Empleados activos</small><strong>{{ data.overview.active_employees }}</strong
+          ><span>{{ data.overview.liquidated_salaries }} liquidados</span>
+        </div>
+      </article>
+      <article class="overview-card">
+        <span class="overview-icon salaries"><i class="pi pi-id-card"></i></span>
+        <div>
+          <small>Total sueldos</small
+          ><strong>{{ formatCurrency(data.overview.salary_total) }}</strong
+          ><span>{{ formatCurrency(data.overview.salary_transfer) }} por transferencia</span>
+        </div>
+      </article>
+      <article class="overview-card">
+        <span class="overview-icon expenses"><i class="pi pi-wallet"></i></span>
+        <div>
+          <small>Gastos del período</small
+          ><strong>{{ formatCurrency(data.overview.expenses_total) }}</strong
+          ><span
+            >{{ data.overview.unpaid_expenses }} pendientes ·
+            {{ formatCurrency(data.overview.unpaid_expenses_total) }}</span
+          >
+        </div>
+      </article>
+      <article class="overview-card">
+        <span class="overview-icon vat"><i class="pi pi-receipt"></i></span>
+        <div>
+          <small>Reintegros IVA</small><strong>{{ formatCurrency(data.overview.vat_total) }}</strong
+          ><span>Total del período</span>
+        </div>
+      </article>
+      <article class="overview-card">
+        <span class="overview-icon loans"><i class="pi pi-money-bill"></i></span>
+        <div>
+          <small>Saldo de préstamos</small
+          ><strong>{{ formatCurrency(data.overview.loan_outstanding) }}</strong
+          ><span>{{ data.overview.active_loans }} activos</span>
+        </div>
+      </article>
+      <article class="overview-card">
+        <span class="overview-icon collected"><i class="pi pi-check-circle"></i></span>
+        <div>
+          <small>Cobrado en préstamos</small
+          ><strong>{{ formatCurrency(data.overview.loan_collected) }}</strong
+          ><span>Durante {{ periodLabel() }}</span>
+        </div>
+      </article>
+    </section>
+    <section class="groups-card">
+      <div class="section-heading">
+        <h2>Efectivo por grupo</h2>
+        <span>Distribución de todos los importes incluidos</span>
+      </div>
+      @if (data.groups.length) {
+        <div class="group-list">
+          @for (group of data.groups; track group.group_id) {
+            <article class="group-row">
+              <div class="group-card-head">
+                <div class="group-name">
+                  <span>{{ group.group_name.charAt(0).toUpperCase() }}</span
+                  ><strong>{{ group.group_name }}</strong>
+                </div>
+                <strong class="group-total-value">{{ formatCurrency(group.total) }}</strong>
+              </div>
+              <div class="group-progress">
+                <span [style.width.%]="percent(group.total, groupMax(data))"></span>
+              </div>
+              <div class="group-breakdown">
+                <div>
+                  <i class="pi pi-users"></i><span>Sueldos</span
+                  ><strong>{{ formatCurrency(group.salaries) }}</strong>
+                </div>
+                <div>
+                  <i class="pi pi-receipt"></i><span>IVA</span
+                  ><strong>{{ formatCurrency(group.vat) }}</strong>
+                </div>
+                <div>
+                  <i class="pi pi-wallet"></i><span>Gastos</span
+                  ><strong>{{ formatCurrency(group.expenses) }}</strong>
+                </div>
+                <div>
+                  <i class="pi pi-wifi"></i><span>Starlink</span
+                  ><strong>{{ formatCurrency(group.starlink) }}</strong>
+                </div>
+              </div>
+            </article>
+          }
+        </div>
+      } @else {
+        <div class="empty">
+          <i class="pi pi-chart-pie"></i><strong>No hay efectivo asignado</strong
+          ><span>Configurá gastos, reintegros o Starlink para comenzar.</span>
+        </div>
+      }
+    </section>
+  } @else if (loading()) {
+    <div class="loading"><i class="pi pi-spinner pi-spin"></i> Cargando resumen...</div>
+  }
+</section>
+<p-dialog
+  [visible]="starlinkVisible()"
+  (visibleChange)="starlinkVisible.set($event)"
+  header="Configurar Starlink"
+  [modal]="true"
+  [draggable]="false"
+  [resizable]="false"
+  [style]="{ width: 'min(480px, calc(100vw - 24px))' }"
+  ><form class="starlink-form" (ngSubmit)="saveStarlink()">
+    <div class="field">
+      <label>Importe de {{ periodLabel() }}</label>
+      <div class="money-input">
+        <span>$</span
+        ><input
+          pInputText
+          name="starlink_amount"
+          type="text"
+          inputmode="decimal"
+          [ngModel]="formatMoneyInput(starlinkAmount)"
+          (ngModelChange)="updateStarlinkAmount($event)"
+        />
+      </div>
+    </div>
+    <div class="field">
+      <label>Grupo</label
+      ><p-select
+        name="starlink_group"
+        [options]="groupOptions()"
+        optionLabel="label"
+        optionValue="value"
+        [(ngModel)]="starlinkGroupId"
+        appendTo="body"
+      />
+    </div>
+    <div class="dialog-actions">
+      <button
+        pButton
+        type="button"
+        severity="secondary"
+        [outlined]="true"
+        (click)="starlinkVisible.set(false)"
+      >
+        Cancelar</button
+      ><button pButton type="submit" [loading]="saving()">Guardar</button>
+    </div>
+  </form></p-dialog
+>

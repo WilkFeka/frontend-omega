@@ -1,0 +1,15 @@
+/* Pestañas, empleado vinculado y permisos del usuario */
+:host ::ng-deep .users-page > .p-tabs .p-tabpanels { padding: 20px 0 0; background: transparent; }
+:host ::ng-deep .users-page > .p-tabs .p-tablist-tab-list { background: transparent; }
+.permissions-block { display: flex; flex-direction: column; gap: 14px; margin-top: 22px; padding-top: 18px; border-top: 1px solid #e4e4e7; }
+.permissions-block h3 { display: flex; align-items: center; gap: 8px; margin: 0; color: #3f3f46; font-size: .9rem; }
+.permissions-block h3 i { color: #7e22ce; }
+.field-hint, .muted-text { margin: 0; color: #71717a; font-size: .72rem; }
+.muted-text { white-space: nowrap; }
+.field-error { color: #dc2626; font-size: .72rem; }
+.linked-employee { display: inline-flex; align-items: center; gap: 6px; font-size: .8rem; white-space: nowrap; }
+.linked-employee i { color: #7e22ce; }
+.permission-chips { display: flex; flex-wrap: wrap; gap: 4px; }
+.disabled-option { opacity: .55; cursor: not-allowed; }
+/* El formulario con permisos puede ser más alto que la pantalla: scroll interno */
+:host ::ng-deep .user-dialog .p-dialog-content { max-height: calc(100vh - 170px); overflow-y: auto; }

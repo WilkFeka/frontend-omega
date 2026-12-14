@@ -1,4 +1,5 @@
-import { inject } from '@angular/core';
+import { inject, PLATFORM_ID } from '@angular/core';
+import { isPlatformBrowser } from '@angular/common';
 import {
   CanActivateFn,
   Router
@@ -10,10 +11,17 @@ import {
   of
 } from 'rxjs';
 
-import { Auth } from '../services/auth';
+import { Auth, SectionKey } from '../services/auth';
 
 
-export const authGuard: CanActivateFn = () => {
+export const authGuard: CanActivateFn = route => {
+
+  // La sesión vive en una cookie del navegador. Durante el renderizado del
+  // servidor no intentamos consultarla porque una URL relativa (`/api/...`)
+  // puede dejar bloqueada la navegación inicial del dev server.
+  if (!isPlatformBrowser(inject(PLATFORM_ID))) {
+    return true;
+  }
 
   const auth = inject(Auth);
   const router = inject(Router);
@@ -22,11 +30,18 @@ export const authGuard: CanActivateFn = () => {
 
     map(response => {
 
-      if (response.authenticated) {
+      if (!response.authenticated) {
+        return router.createUrlTree(['/login']);
+      }
+
+      // Cada ruta indica la sección que necesita (data.seccion).
+      const section = route.data?.['seccion'] as SectionKey | undefined;
+
+      if (!section || auth.can(section)) {
         return true;
       }
 
-      return router.createUrlTree(['/login']);
+      return router.parseUrl(auth.defaultRoute());
 
     }),
 
@@ -42,6 +57,10 @@ export const authGuard: CanActivateFn = () => {
 
 export const guestGuard: CanActivateFn = () => {
 
+  if (!isPlatformBrowser(inject(PLATFORM_ID))) {
+    return true;
+  }
+
   const auth = inject(Auth);
   const router = inject(Router);
 
@@ -50,7 +69,7 @@ export const guestGuard: CanActivateFn = () => {
     map(response => {
 
       if (response.authenticated) {
-        return router.createUrlTree(['/home']);
+        return router.parseUrl(auth.defaultRoute());
       }
 
       return true;
