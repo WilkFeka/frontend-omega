@@ -10,6 +10,8 @@ export interface EmployeePosition {
   employee_count: number;
 }
 
+export type EmployeeStatus = 'ACTIVO' | 'INACTIVO';
+
 export interface Employee {
   id: number;
   nombre: string;
@@ -21,13 +23,23 @@ export interface Employee {
   fecha_nacimiento: string;
   fecha_ingreso: string | null;
   fecha_baja: string | null;
+  estado: EmployeeStatus;
   group: Pick<EmployeeGroup, 'id' | 'nombre'> | null;
   position: Pick<EmployeePosition, 'id' | 'nombre'> | null;
 }
 
 export interface EmployeeListResponse {
   count: number;
+  total: number;
+  gremios: string[];
   employees: Employee[];
+}
+
+/** Errores de validación por campo devueltos por la API (CU-001-001-001). */
+export type FieldErrors = Record<string, string>;
+
+export interface DeactivateEmployeeRequest {
+  fecha_baja?: string | null;
 }
 
 export interface CreateEmployeeRequest {
@@ -39,7 +51,6 @@ export interface CreateEmployeeRequest {
   gremio?: string | null;
   telefono?: string | null;
   fecha_ingreso?: string | null;
-  fecha_baja?: string | null;
   group_id?: number | null;
   position_id?: number | null;
 }
@@ -53,7 +64,6 @@ export interface UpdateEmployeeRequest {
   gremio?: string | null;
   telefono?: string | null;
   fecha_ingreso?: string | null;
-  fecha_baja?: string | null;
   group_id?: number | null;
   position_id?: number | null;
 }

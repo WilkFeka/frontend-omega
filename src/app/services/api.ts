@@ -2,10 +2,20 @@ import { inject, Service } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Observable } from 'rxjs';
 
-import { CreateUserRequest, UpdateUserRequest, User, UserListResponse } from '../models/user.model';
+import {
+  CreateUserRequest,
+  PermissionGroup,
+  PermissionGroupRequest,
+  SectionInfo,
+  UpdateUserRequest,
+  User,
+  UserListResponse
+} from '../models/user.model';
+import { PortalSchedule, PortalSummary, PortalVacationRequest } from '../models/portal.model';
 
 import {
   CreateEmployeeRequest,
+  DeactivateEmployeeRequest,
   Employee,
   EmployeeGroup,
   EmployeeGroupListResponse,
@@ -31,6 +41,8 @@ import {
   UpdateSalaryDiscountRequest,
   UpdateSalaryAdditionalRequest,
   UpdateSalaryRequest,
+  SalaryGarnishment,
+  SalaryGarnishmentRequest,
 } from '../models/salary.model';
 import {
   CreateInstallmentRequest,
@@ -55,10 +67,47 @@ import {
   ExpenseRequest,
   PreviousExpenseResponse,
 } from '../models/expense.model';
+import { HomeCashDashboard } from '../models/home-dashboard.model';
+import {
+  CreateVacationRequest,
+  VacationAction,
+  VacationBalance,
+  VacationRequest,
+  VacationRequestListResponse,
+} from '../models/vacation.model';
+import {
+  EmployeeScheduleResponse,
+  RandomScheduleRequest,
+  RandomScheduleResponse,
+  ScheduleMonthResponse,
+  ShiftAssignment,
+} from '../models/schedule.model';
 
 @Service()
 export class Api {
   private readonly http = inject(HttpClient);
+
+  getHomeCashDashboard(period: string): Observable<HomeCashDashboard> {
+    return this.http.get<HomeCashDashboard>('/api/inicio/efectivo/', {
+      params: { periodo: period },
+      withCredentials: true,
+    });
+  }
+  updateHomeStarlink(
+    period: string,
+    starlinkAmount: number,
+    starlinkGroupId: number | null,
+  ): Observable<unknown> {
+    return this.http.patch(
+      '/api/inicio/efectivo/',
+      {
+        period: `${period}-01`,
+        starlink_amount: starlinkAmount,
+        starlink_group_id: starlinkGroupId,
+      },
+      { withCredentials: true },
+    );
+  }
 
   // *====================== EXPENSES ======================*
 
@@ -253,6 +302,46 @@ export class Api {
     return this.http.delete<void>(`/api/users/${userId}/`, { withCredentials: true });
   }
 
+  // *====================== PERMISOS ======================*
+
+  getSections(): Observable<{ secciones: SectionInfo[] }> {
+    return this.http.get<{ secciones: SectionInfo[] }>('/api/permisos/secciones/', { withCredentials: true });
+  }
+
+  getPermissionGroups(): Observable<{ count: number; groups: PermissionGroup[] }> {
+    return this.http.get<{ count: number; groups: PermissionGroup[] }>('/api/permisos/grupos/', { withCredentials: true });
+  }
+
+  createPermissionGroup(data: PermissionGroupRequest): Observable<PermissionGroup> {
+    return this.http.post<PermissionGroup>('/api/permisos/grupos/', data, { withCredentials: true });
+  }
+
+  updatePermissionGroup(groupId: number, data: PermissionGroupRequest): Observable<PermissionGroup> {
+    return this.http.patch<PermissionGroup>(`/api/permisos/grupos/${groupId}/`, data, { withCredentials: true });
+  }
+
+  deletePermissionGroup(groupId: number): Observable<void> {
+    return this.http.delete<void>(`/api/permisos/grupos/${groupId}/`, { withCredentials: true });
+  }
+
+  // *====================== PORTAL DEL EMPLEADO ======================*
+
+  getPortal(): Observable<PortalSummary> {
+    return this.http.get<PortalSummary>('/api/portal/', { withCredentials: true });
+  }
+
+  getPortalSchedule(month: string): Observable<PortalSchedule> {
+    return this.http.get<PortalSchedule>('/api/portal/horarios/', { params: { mes: month }, withCredentials: true });
+  }
+
+  createPortalVacation(data: PortalVacationRequest): Observable<VacationRequest> {
+    return this.http.post<VacationRequest>('/api/portal/vacaciones/', data, { withCredentials: true });
+  }
+
+  cancelPortalVacation(requestId: number): Observable<VacationRequest> {
+    return this.http.post<VacationRequest>(`/api/portal/vacaciones/${requestId}/cancelar/`, {}, { withCredentials: true });
+  }
+
   // *====================== EMPLOYEES ======================*
 
   getEmployees(): Observable<EmployeeListResponse> {
@@ -273,8 +362,85 @@ export class Api {
     });
   }
 
-  deleteEmployee(employeeId: number): Observable<void> {
-    return this.http.delete<void>(`/api/empleados/${employeeId}/`, { withCredentials: true });
+  /** CU-001-003: baja lógica, conserva el legajo y sus antecedentes. */
+  deactivateEmployee(employeeId: number, data: DeactivateEmployeeRequest = {}): Observable<Employee> {
+    return this.http.post<Employee>(`/api/empleados/${employeeId}/baja/`, data, {
+      withCredentials: true,
+    });
+  }
+
+  reactivateEmployee(employeeId: number): Observable<Employee> {
+    return this.http.post<Employee>(`/api/empleados/${employeeId}/reincorporar/`, {}, {
+      withCredentials: true,
+    });
+  }
+
+  // *====================== VACACIONES ======================*
+
+  getVacationRequests(): Observable<VacationRequestListResponse> {
+    return this.http.get<VacationRequestListResponse>('/api/vacaciones/', { withCredentials: true });
+  }
+
+  getVacationRequest(requestId: number): Observable<VacationRequest> {
+    return this.http.get<VacationRequest>(`/api/vacaciones/${requestId}/`, { withCredentials: true });
+  }
+
+  createVacationRequest(data: CreateVacationRequest): Observable<VacationRequest> {
+    return this.http.post<VacationRequest>('/api/vacaciones/', data, { withCredentials: true });
+  }
+
+  resolveVacationRequest(
+    requestId: number,
+    action: VacationAction,
+    motivo?: string,
+  ): Observable<VacationRequest> {
+    return this.http.post<VacationRequest>(
+      `/api/vacaciones/${requestId}/${action}/`,
+      motivo ? { motivo } : {},
+      { withCredentials: true },
+    );
+  }
+
+  updateVacationBalance(employeeId: number, anio: number, diasAsignados: number): Observable<VacationBalance> {
+    return this.http.patch<VacationBalance>(
+      `/api/vacaciones/saldos/${employeeId}/${anio}/`,
+      { dias_asignados: diasAsignados },
+      { withCredentials: true },
+    );
+  }
+
+  // *====================== HORARIOS ======================*
+
+  getScheduleMonth(month: string): Observable<ScheduleMonthResponse> {
+    return this.http.get<ScheduleMonthResponse>('/api/horarios/', {
+      params: { mes: month },
+      withCredentials: true,
+    });
+  }
+
+  saveEmployeeSchedule(
+    employeeId: number,
+    month: string,
+    asignaciones: ShiftAssignment[],
+  ): Observable<EmployeeScheduleResponse> {
+    return this.http.put<EmployeeScheduleResponse>(
+      `/api/horarios/empleado/${employeeId}/`,
+      { asignaciones },
+      { params: { mes: month }, withCredentials: true },
+    );
+  }
+
+  clearScheduleMonth(month: string): Observable<{ mes: string; eliminados: number }> {
+    return this.http.delete<{ mes: string; eliminados: number }>('/api/horarios/', {
+      params: { mes: month },
+      withCredentials: true,
+    });
+  }
+
+  createRandomSchedule(data: RandomScheduleRequest): Observable<RandomScheduleResponse> {
+    return this.http.post<RandomScheduleResponse>('/api/horarios/aleatorio/', data, {
+      withCredentials: true,
+    });
   }
 
   getEmployeeGroups(): Observable<EmployeeGroupListResponse> {
@@ -422,6 +588,31 @@ export class Api {
 
   deleteSalaryAdditional(salaryId: number, additionalId: number): Observable<void> {
     return this.http.delete<void>(`/api/salarios/${salaryId}/adicionales/${additionalId}/`, {
+      withCredentials: true,
+    });
+  }
+
+  createSalaryGarnishment(
+    salaryId: number,
+    data: SalaryGarnishmentRequest,
+  ): Observable<SalaryGarnishment> {
+    return this.http.post<SalaryGarnishment>(`/api/salarios/${salaryId}/embargos/`, data, {
+      withCredentials: true,
+    });
+  }
+  updateSalaryGarnishment(
+    salaryId: number,
+    garnishmentId: number,
+    data: SalaryGarnishmentRequest,
+  ): Observable<SalaryGarnishment> {
+    return this.http.patch<SalaryGarnishment>(
+      `/api/salarios/${salaryId}/embargos/${garnishmentId}/`,
+      data,
+      { withCredentials: true },
+    );
+  }
+  deleteSalaryGarnishment(salaryId: number, garnishmentId: number): Observable<void> {
+    return this.http.delete<void>(`/api/salarios/${salaryId}/embargos/${garnishmentId}/`, {
       withCredentials: true,
     });
   }

@@ -27,6 +27,8 @@
   <p-tabs [value]="activeSection()" (valueChange)="activeSection.set($any($event))" [lazy]="true">
     <p-tablist>
       <p-tab value="employees"><i class="pi pi-users"></i>&nbsp; Empleados</p-tab>
+      <p-tab value="vacations"><i class="pi pi-sun"></i>&nbsp; Vacaciones</p-tab>
+      <p-tab value="schedules"><i class="pi pi-calendar-clock"></i>&nbsp; Horarios</p-tab>
       <p-tab value="groups"><i class="pi pi-objects-column"></i>&nbsp; Grupos</p-tab>
       <p-tab value="positions"><i class="pi pi-briefcase"></i>&nbsp; Cargos</p-tab>
     </p-tablist>
@@ -203,8 +205,10 @@
 
               <span class="employee-name-status">
                 <strong>{{ getFullName(employee) }}</strong>
-                @if (employee.fecha_baja) {
-                  <small>Dado de baja el {{ formatDate(employee.fecha_baja) }}</small>
+                @if (employee.estado === 'INACTIVO') {
+                  <small>Inactivo · baja el {{ formatDate(employee.fecha_baja) }}</small>
+                } @else {
+                  <small class="status-active">Activo</small>
                 }
               </span>
 
@@ -251,21 +255,8 @@
               <button
                 type="button"
                 class="icon-button"
-                [class.success]="employee.fecha_baja"
-                [class.warning]="!employee.fecha_baja"
-                [attr.aria-label]="employee.fecha_baja ? 'Dar de alta' : 'Dar de baja'"
-                [title]="employee.fecha_baja ? 'Dar de alta' : 'Dar de baja'"
-                (click)="toggleEmployeeStatus(employee)"
-              >
-                <i [class]="employee.fecha_baja ? 'pi pi-user-plus' : 'pi pi-user-minus'"></i>
-              </button>
-
-
-              <button
-                type="button"
-                class="icon-button"
-                aria-label="Editar empleado"
-                title="Editar"
+                aria-label="Modificar empleado"
+                title="Modificar empleado"
                 (click)="openEdit(employee)"
               >
                 <i class="pi pi-pencil"></i>
@@ -274,12 +265,14 @@
 
               <button
                 type="button"
-                class="icon-button danger"
-                aria-label="Eliminar empleado"
-                title="Eliminar"
-                (click)="askDelete(employee)"
+                class="icon-button"
+                [class.success]="employee.estado === 'INACTIVO'"
+                [class.danger]="employee.estado === 'ACTIVO'"
+                [attr.aria-label]="employee.estado === 'ACTIVO' ? 'Dar de baja' : 'Reincorporar'"
+                [title]="employee.estado === 'ACTIVO' ? 'Dar de baja' : 'Reincorporar'"
+                (click)="toggleEmployeeStatus(employee)"
               >
-                <i class="pi pi-trash"></i>
+                <i [class]="employee.estado === 'ACTIVO' ? 'pi pi-user-minus' : 'pi pi-user-plus'"></i>
               </button>
 
             </div>
@@ -299,16 +292,27 @@
 
             <div class="empty-state">
 
-              <i class="pi pi-id-card"></i>
-
-              <strong>
-                No hay empleados
-              </strong>
-
-              <span>
-                No encontramos empleados
-                con los filtros actuales.
-              </span>
+              @if (loadError()) {
+                <i class="pi pi-exclamation-circle"></i>
+                <strong>No pudimos recuperar los empleados</strong>
+                <span>Revisá la conexión e intentá nuevamente.</span>
+                <button type="button" class="secondary-button" (click)="loadEmployees()">
+                  <i class="pi pi-refresh"></i> Reintentar
+                </button>
+              } @else if (employees().length === 0) {
+                <i class="pi pi-id-card"></i>
+                <strong>No hay empleados cargados</strong>
+                <span>Registrá el primer empleado de la empresa.</span>
+              } @else {
+                <i class="pi pi-search"></i>
+                <strong>Sin coincidencias</strong>
+                <span>No existen empleados que coincidan con los criterios.</span>
+                @if (hasActiveFilters()) {
+                  <button type="button" class="secondary-button" (click)="resetFilters()">
+                    <i class="pi pi-filter-slash"></i> Limpiar filtros
+                  </button>
+                }
+              }
 
             </div>
 
@@ -323,15 +327,27 @@
     <div class="mobile-record-list">
       @for (employee of filteredEmployees(); track employee.id) {
         <article class="mobile-record-card" tabindex="0">
-          <header class="mobile-card-header"><div class="employee-cell"><div class="avatar">{{ employee.nombre.charAt(0).toUpperCase() }}</div><span class="employee-name-status"><strong>{{ getFullName(employee) }}</strong>@if (employee.fecha_baja) { <small>Dado de baja</small> }</span></div><span class="mobile-status" [class.inactive]="employee.fecha_baja">{{ employee.fecha_baja ? 'Inactivo' : 'Activo' }}</span></header>
+          <header class="mobile-card-header"><div class="employee-cell"><div class="avatar">{{ employee.nombre.charAt(0).toUpperCase() }}</div><span class="employee-name-status"><strong>{{ getFullName(employee) }}</strong>@if (employee.estado === 'INACTIVO') { <small>Baja el {{ formatDate(employee.fecha_baja) }}</small> }</span></div><span class="mobile-status" [class.inactive]="employee.estado === 'INACTIVO'">{{ employee.estado === 'ACTIVO' ? 'Activo' : 'Inactivo' }}</span></header>
           <div class="mobile-card-grid"><div><small>Grupo</small><strong>{{ employee.group?.nombre || '—' }}</strong></div><div><small>Cargo</small><strong>{{ employee.position?.nombre || '—' }}</strong></div><div><small>Gremio</small><strong>{{ employee.gremio || '—' }}</strong></div><div><small>Matrícula</small><strong>{{ employee.matricula || '—' }}</strong></div><div><small>Teléfono</small><strong>{{ employee.telefono || '—' }}</strong></div><div><small>Ingreso</small><strong>{{ formatDate(employee.fecha_ingreso) }}</strong></div></div>
-          <footer class="mobile-card-actions"><button type="button" class="icon-button" [class.success]="employee.fecha_baja" [class.warning]="!employee.fecha_baja" (click)="toggleEmployeeStatus(employee)"><i [class]="employee.fecha_baja ? 'pi pi-user-plus' : 'pi pi-user-minus'"></i></button><button type="button" class="icon-button" (click)="openEdit(employee)"><i class="pi pi-pencil"></i></button><button type="button" class="icon-button danger" (click)="askDelete(employee)"><i class="pi pi-trash"></i></button></footer>
+          <footer class="mobile-card-actions"><button type="button" class="icon-button" title="Modificar empleado" (click)="openEdit(employee)"><i class="pi pi-pencil"></i></button><button type="button" class="icon-button" [class.success]="employee.estado === 'INACTIVO'" [class.danger]="employee.estado === 'ACTIVO'" [title]="employee.estado === 'ACTIVO' ? 'Dar de baja' : 'Reincorporar'" (click)="toggleEmployeeStatus(employee)"><i [class]="employee.estado === 'ACTIVO' ? 'pi pi-user-minus' : 'pi pi-user-plus'"></i></button></footer>
         </article>
-      } @empty { <div class="mobile-cards-empty"><i class="pi pi-users"></i><strong>No hay empleados</strong></div> }
+      } @empty { <div class="mobile-cards-empty"><i class="pi pi-users"></i><strong>{{ loadError() ? 'No pudimos recuperar los empleados' : employees().length === 0 ? 'No hay empleados cargados' : 'Sin coincidencias' }}</strong>@if (loadError()) { <button type="button" class="secondary-button" (click)="loadEmployees()"><i class="pi pi-refresh"></i> Reintentar</button> }</div> }
     </div>
 
   </section>
 
+      </p-tabpanel>
+
+      <p-tabpanel value="vacations">
+        @if (activeSection() === 'vacations') {
+          <app-vacaciones [employees]="employees()" />
+        }
+      </p-tabpanel>
+
+      <p-tabpanel value="schedules">
+        @if (activeSection() === 'schedules') {
+          <app-horarios [groups]="groups()" [positions]="positions()" />
+        }
       </p-tabpanel>
 
       <p-tabpanel value="groups">
@@ -358,7 +374,7 @@
   [header]="
     editingId() === null
       ? 'Nuevo empleado'
-      : 'Editar empleado'
+      : 'Modificar empleado'
   "
   [style]="{
     width: 'min(760px, calc(100vw - 32px))'
@@ -385,9 +401,13 @@
           id="nombre"
           name="nombre"
           [(ngModel)]="form.nombre"
+          (ngModelChange)="clearFieldError('nombre')"
+          [class.ng-invalid]="fieldError('nombre')"
+          [class.ng-dirty]="fieldError('nombre')"
           autocomplete="given-name"
           required
         />
+        @if (fieldError('nombre')) { <small class="field-error">{{ fieldError('nombre') }}</small> }
 
       </div>
 
@@ -404,9 +424,13 @@
           id="apellido"
           name="apellido"
           [(ngModel)]="form.apellido"
+          (ngModelChange)="clearFieldError('apellido')"
+          [class.ng-invalid]="fieldError('apellido')"
+          [class.ng-dirty]="fieldError('apellido')"
           autocomplete="family-name"
           required
         />
+        @if (fieldError('apellido')) { <small class="field-error">{{ fieldError('apellido') }}</small> }
 
       </div>
 
@@ -422,7 +446,11 @@
           id="matricula"
           name="matricula"
           [(ngModel)]="form.matricula"
+          (ngModelChange)="clearFieldError('matricula')"
+          [class.ng-invalid]="fieldError('matricula')"
+          [class.ng-dirty]="fieldError('matricula')"
         />
+        @if (fieldError('matricula')) { <small class="field-error">{{ fieldError('matricula') }}</small> }
 
       </div>
 
@@ -439,8 +467,12 @@
           name="telefono"
           type="tel"
           [(ngModel)]="form.telefono"
+          (ngModelChange)="clearFieldError('telefono')"
+          [class.ng-invalid]="fieldError('telefono')"
+          [class.ng-dirty]="fieldError('telefono')"
           autocomplete="tel"
         />
+        @if (fieldError('telefono')) { <small class="field-error">{{ fieldError('telefono') }}</small> }
 
       </div>
 
@@ -456,8 +488,12 @@
           id="gremio"
           name="gremio"
           [(ngModel)]="form.gremio"
+          (ngModelChange)="clearFieldError('gremio')"
+          [class.ng-invalid]="fieldError('gremio')"
+          [class.ng-dirty]="fieldError('gremio')"
           placeholder="Ej: UOCRA"
         />
+        @if (fieldError('gremio')) { <small class="field-error">{{ fieldError('gremio') }}</small> }
 
       </div>
 
@@ -471,18 +507,20 @@
           optionLabel="label"
           optionValue="value"
           [ngModel]="form.group_id"
-          (ngModelChange)="form.group_id = $event"
+          (ngModelChange)="form.group_id = $event; clearFieldError('group_id')"
           [appendTo]="'body'"
           placeholder="Seleccionar grupo"
         />
+        @if (fieldError('group_id')) { <small class="field-error">{{ fieldError('group_id') }}</small> }
       </div>
 
       <div class="field">
         <label for="employee_position">Cargo</label>
         <p-select inputId="employee_position" name="employee_position"
           [options]="assignmentPositionOptions()" optionLabel="label" optionValue="value"
-          [ngModel]="form.position_id" (ngModelChange)="form.position_id = $event"
+          [ngModel]="form.position_id" (ngModelChange)="form.position_id = $event; clearFieldError('position_id')"
           [appendTo]="'body'" placeholder="Seleccionar cargo" />
+        @if (fieldError('position_id')) { <small class="field-error">{{ fieldError('position_id') }}</small> }
       </div>
 
 
@@ -497,8 +535,12 @@
           id="direccion"
           name="direccion"
           [(ngModel)]="form.direccion"
+          (ngModelChange)="clearFieldError('direccion')"
+          [class.ng-invalid]="fieldError('direccion')"
+          [class.ng-dirty]="fieldError('direccion')"
           autocomplete="street-address"
         />
+        @if (fieldError('direccion')) { <small class="field-error">{{ fieldError('direccion') }}</small> }
 
       </div>
 
@@ -517,9 +559,12 @@
           dateFormat="yy-mm-dd"
           [showIcon]="true"
           [ngModel]="form.fecha_nacimiento"
-          (ngModelChange)="form.fecha_nacimiento = $event"
+          (ngModelChange)="form.fecha_nacimiento = $event; clearFieldError('fecha_nacimiento')"
+          [class.ng-invalid]="fieldError('fecha_nacimiento')"
+          [class.ng-dirty]="fieldError('fecha_nacimiento')"
           [appendTo]="'body'"
         />
+        @if (fieldError('fecha_nacimiento')) { <small class="field-error">{{ fieldError('fecha_nacimiento') }}</small> }
 
       </div>
 
@@ -538,9 +583,12 @@
           [showIcon]="true"
           [showClear]="true"
           [ngModel]="form.fecha_ingreso"
-          (ngModelChange)="form.fecha_ingreso = $event || ''"
+          (ngModelChange)="form.fecha_ingreso = $event || ''; clearFieldError('fecha_ingreso')"
+          [class.ng-invalid]="fieldError('fecha_ingreso')"
+          [class.ng-dirty]="fieldError('fecha_ingreso')"
           [appendTo]="'body'"
         />
+        @if (fieldError('fecha_ingreso')) { <small class="field-error">{{ fieldError('fecha_ingreso') }}</small> }
 
       </div>
 
@@ -587,7 +635,7 @@
 </p-dialog>
 
 
-<!-- ====================== ELIMINAR ====================== -->
+<!-- ====================== DAR DE BAJA (CU-001-003) ====================== -->
 
 <p-dialog
   [visible]="confirmVisible()"
@@ -595,36 +643,48 @@
   [modal]="true"
   [draggable]="false"
   [resizable]="false"
-  header="Eliminar empleado"
+  header="Dar de baja"
+  [focusOnShow]="false"
   [style]="{
-    width: 'min(460px, calc(100vw - 32px))'
+    width: 'min(480px, calc(100vw - 32px))'
   }"
+  styleClass="employee-dialog"
 >
 
   <div class="confirm-content">
 
     <div class="confirm-icon">
-      <i class="pi pi-exclamation-triangle"></i>
+      <i class="pi pi-user-minus"></i>
     </div>
 
     <div>
 
       <strong>
-        ¿Eliminar empleado?
+        ¿Dar de baja a {{ employeeToDeactivate()?.apellido }}, {{ employeeToDeactivate()?.nombre }}?
       </strong>
 
       <p>
-        Se eliminará a
-        <strong>
-          {{ employeeToDelete()?.apellido }},
-          {{ employeeToDelete()?.nombre }}
-        </strong>.
+        El empleado pasará a estado inactivo. Sus datos, sueldos y antecedentes
+        se conservan para consultarlos más adelante.
       </p>
 
       <p>
-        También se eliminarán definitivamente todas sus liquidaciones,
-        descuentos y adicionales. Esta acción no se puede deshacer.
+        Se cancelarán sus vacaciones posteriores a la fecha de baja y se quitarán
+        sus horarios futuros.
       </p>
+
+      <div class="field">
+        <label for="fecha_baja">Fecha de baja</label>
+        <p-datepicker
+          inputId="fecha_baja"
+          name="fecha_baja"
+          dataType="string"
+          dateFormat="yy-mm-dd"
+          [showIcon]="true"
+          [(ngModel)]="deactivationDate"
+          [appendTo]="'body'"
+        />
+      </div>
 
     </div>
 
@@ -646,21 +706,17 @@
     <button
       type="button"
       class="danger-button"
-      (click)="deleteEmployee()"
+      (click)="deactivateEmployee()"
       [disabled]="saving()"
     >
 
       @if (saving()) {
-
         <i class="pi pi-spinner pi-spin"></i>
-
       } @else {
-
-        <i class="pi pi-trash"></i>
-
+        <i class="pi pi-user-minus"></i>
       }
 
-      Eliminar
+      Dar de baja
 
     </button>
 

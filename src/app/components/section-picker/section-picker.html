@@ -1,0 +1,15 @@
+<div class="section-grid" [class.disabled]="disabled()">
+  @for (section of sections(); track section.clave) {
+    <label class="section-option" [class.checked]="isChecked(section.clave)" [class.locked]="inherited().includes(section.clave)">
+      <input type="checkbox" [checked]="isChecked(section.clave)" [disabled]="disabled() || inherited().includes(section.clave)" (change)="toggle(section.clave)" />
+      <span class="section-icon"><i [class]="section.icono"></i></span>
+      <span class="section-text">
+        <strong>{{ section.nombre }}</strong>
+        <small>{{ section.descripcion }}</small>
+        @if (inherited().includes(section.clave)) {
+          <em>Por grupo</em>
+        }
+      </span>
+    </label>
+  }
+</div>

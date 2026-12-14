@@ -30,17 +30,17 @@
               }
             ],
             "styles": ["src/styles.scss"],
-            "server": "src/main.server.ts",
-            "outputMode": "server",
             "security": {
               "allowedHosts": []
-            },
-            "ssr": {
-              "entry": "src/server.ts"
             }
           },
           "configurations": {
             "production": {
+              "server": "src/main.server.ts",
+              "outputMode": "server",
+              "ssr": {
+                "entry": "src/server.ts"
+              },
               "budgets": [
                 {
                   "type": "initial",
@@ -70,7 +70,16 @@
           "defaultConfiguration": "production"
         },
         "serve": {
-          "options": {"allowedHosts": ["omegasm.com.ar", "reyser.omegasm.com.ar", "demo.omegasm.com.ar"]},
+          "options": {
+            "proxyConfig": "proxy.conf.json",
+            "allowedHosts": [
+              "localhost",
+              "127.0.0.1",
+              "omegasm.com.ar",
+              "reyser.omegasm.com.ar",
+              "demo.omegasm.com.ar"
+            ]
+          },
           "builder": "@angular/build:dev-server",
           "configurations": {
             "production": {

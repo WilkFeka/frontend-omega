@@ -1,0 +1,162 @@
+<p-toast position="bottom-right" />
+
+<section class="portal-page">
+
+  @if (loading()) {
+    <div class="state"><i class="pi pi-spinner pi-spin"></i><span>Cargando tu portal...</span></div>
+  } @else if (notLinked()) {
+    <div class="state">
+      <i class="pi pi-user"></i>
+      <strong>Todavía no tenés un legajo vinculado</strong>
+      <span>{{ notLinked() }}</span>
+    </div>
+  } @else if (loadError()) {
+    <div class="state">
+      <i class="pi pi-exclamation-circle"></i>
+      <strong>No pudimos cargar tu información</strong>
+      <button pButton type="button" severity="secondary" [outlined]="true" (click)="load()"><i class="pi pi-refresh"></i> Reintentar</button>
+    </div>
+  } @else if (summary(); as data) {
+
+    <header class="page-header">
+      <div>
+        <span class="eyebrow">Portal del empleado</span>
+        <h1>Hola, {{ data.employee.nombre }}</h1>
+        <p>Consultá tu saldo de vacaciones, tus solicitudes y tus horarios.</p>
+      </div>
+      <button pButton type="button" class="primary-button" (click)="openRequest()" [disabled]="data.employee.estado !== 'ACTIVO'">
+        <i class="pi pi-sun"></i> Solicitar vacaciones
+      </button>
+    </header>
+
+    <!-- ====================== DATOS Y SALDO ====================== -->
+
+    <div class="top-grid">
+      <article class="card profile">
+        <div class="avatar">{{ data.employee.nombre.charAt(0) }}{{ data.employee.apellido.charAt(0) }}</div>
+        <div>
+          <strong>{{ data.employee.apellido }}, {{ data.employee.nombre }}</strong>
+          <span [class.inactive]="data.employee.estado !== 'ACTIVO'">{{ data.employee.estado === 'ACTIVO' ? 'Activo' : 'Inactivo' }}</span>
+        </div>
+        <dl>
+          <div><dt>Matrícula</dt><dd>{{ data.employee.matricula || '-' }}</dd></div>
+          <div><dt>Ingreso</dt><dd>{{ formatDate(data.employee.fecha_ingreso) }}</dd></div>
+          <div><dt>Grupo</dt><dd>{{ data.employee.group || '-' }}</dd></div>
+          <div><dt>Cargo</dt><dd>{{ data.employee.position || '-' }}</dd></div>
+        </dl>
+      </article>
+
+      <article class="card stat"><span>Días {{ data.saldo.anio }}</span><strong>{{ data.saldo.dias_asignados }}</strong><small>asignados</small></article>
+      <article class="card stat"><span>Tomados</span><strong>{{ data.saldo.dias_tomados }}</strong><small>días aprobados</small></article>
+      <article class="card stat highlight"><span>Disponibles</span><strong>{{ data.saldo.dias_disponibles }}</strong><small>{{ pendingCount() }} solicitud{{ pendingCount() === 1 ? '' : 'es' }} pendiente{{ pendingCount() === 1 ? '' : 's' }}</small></article>
+    </div>
+
+    <div class="content-grid">
+
+      <!-- ====================== SOLICITUDES ====================== -->
+
+      <section class="card">
+        <div class="card-header">
+          <div><h2>Mis solicitudes de vacaciones</h2><span>{{ data.solicitudes.length }} en total</span></div>
+        </div>
+
+        @for (item of data.solicitudes; track item.id) {
+          <article class="request">
+            <div class="request-main">
+              <strong>{{ formatDate(item.fecha_inicio) }} al {{ formatDate(item.fecha_fin) }}</strong>
+              <span>{{ item.dias }} días corridos</span>
+              @if (item.observaciones) { <small>{{ item.observaciones }}</small> }
+              @if (item.estado === 'RECHAZADA' && item.motivo_rechazo) {
+                <small class="reject"><i class="pi pi-info-circle"></i> Motivo: {{ item.motivo_rechazo }}</small>
+              }
+            </div>
+            <div class="request-side">
+              <p-tag [value]="statusLabel(item.estado)" [severity]="statusSeverity(item.estado)" />
+              @if (item.estado === 'PENDIENTE') {
+                <button type="button" class="link-danger" (click)="cancelTarget.set(item)">Cancelar</button>
+              }
+            </div>
+          </article>
+        } @empty {
+          <div class="state small"><i class="pi pi-sun"></i><strong>Todavía no pediste vacaciones</strong><span>Usá "Solicitar vacaciones" para enviar tu pedido.</span></div>
+        }
+      </section>
+
+      <!-- ====================== HORARIOS ====================== -->
+
+      <section class="card">
+        <div class="card-header">
+          <div><h2>Mis horarios</h2><span>{{ monthHours() }} horas en {{ monthLabel() }}</span></div>
+          <div class="month-nav">
+            <button type="button" aria-label="Mes anterior" (click)="changeMonth(-1)"><i class="pi pi-chevron-left"></i></button>
+            <strong>{{ monthLabel() }}</strong>
+            <button type="button" aria-label="Mes siguiente" (click)="changeMonth(1)"><i class="pi pi-chevron-right"></i></button>
+          </div>
+        </div>
+
+        @if (scheduleLoading()) {
+          <div class="state small"><i class="pi pi-spinner pi-spin"></i></div>
+        } @else {
+          <ul class="days">
+            @for (day of days(); track day.date) {
+              <li [class.today]="day.today" [class.vacation]="day.vacation">
+                <span class="day-label">{{ day.label }}</span>
+                @if (day.vacation) {
+                  <span class="pill vacation-pill"><i class="pi pi-sun"></i> Vacaciones</span>
+                } @else {
+                  <span>{{ day.shift }}</span>
+                  <small>{{ day.hours }} h</small>
+                }
+              </li>
+            } @empty {
+              <div class="state small"><i class="pi pi-calendar"></i><strong>Sin horarios asignados</strong><span>No tenés horarios cargados en {{ monthLabel() }}.</span></div>
+            }
+          </ul>
+        }
+      </section>
+    </div>
+  }
+</section>
+
+
+<!-- ====================== SOLICITAR ====================== -->
+
+<p-dialog [visible]="requestVisible()" (visibleChange)="requestVisible.set($event)" [modal]="true" [draggable]="false" [resizable]="false"
+  header="Solicitar vacaciones" [style]="{ width: 'min(520px, calc(100vw - 32px))' }" [focusOnShow]="false">
+  <form class="request-form" (ngSubmit)="sendRequest()">
+    <div class="field">
+      <label for="portal_start">Desde <span>*</span></label>
+      <p-datepicker inputId="portal_start" name="fecha_inicio" dataType="string" dateFormat="yy-mm-dd" [showIcon]="true" [appendTo]="'body'"
+        [minDate]="minStartDate" [ngModel]="formStart()" (ngModelChange)="setDate('start', $event)" />
+      @if (errors()['fecha_inicio']) { <small class="field-error">{{ errors()['fecha_inicio'] }}</small> }
+    </div>
+    <div class="field">
+      <label for="portal_end">Hasta <span>*</span></label>
+      <p-datepicker inputId="portal_end" name="fecha_fin" dataType="string" dateFormat="yy-mm-dd" [showIcon]="true" [appendTo]="'body'"
+        [minDate]="minEndDate()" [ngModel]="formEnd()" (ngModelChange)="setDate('end', $event)" />
+      @if (errors()['fecha_fin']) { <small class="field-error">{{ errors()['fecha_fin'] }}</small> }
+    </div>
+    <div class="field full">
+      <label for="portal_notes">Comentario para tu responsable</label>
+      <textarea pTextarea id="portal_notes" name="observaciones" rows="2" [(ngModel)]="observaciones" placeholder="Opcional"></textarea>
+    </div>
+    @if (requestedDays() > 0) {
+      <p class="preview full" [class.over]="requestedDays() > (summary()?.saldo?.dias_disponibles ?? 0)">
+        <i class="pi pi-calendar"></i> {{ requestedDays() }} días corridos · saldo {{ summary()?.saldo?.anio }}: {{ summary()?.saldo?.dias_disponibles }} días disponibles
+      </p>
+    }
+    <div class="dialog-actions full">
+      <button pButton type="button" severity="secondary" [outlined]="true" (click)="requestVisible.set(false)" [disabled]="saving()">Cancelar</button>
+      <button pButton type="submit" class="primary-button" [loading]="saving()"><i class="pi pi-send"></i> Enviar solicitud</button>
+    </div>
+  </form>
+</p-dialog>
+
+<p-dialog [visible]="!!cancelTarget()" (visibleChange)="!$event && cancelTarget.set(null)" [modal]="true" [draggable]="false" [resizable]="false"
+  header="Cancelar solicitud" [style]="{ width: 'min(440px, calc(100vw - 32px))' }">
+  <p class="confirm-text">¿Cancelar tu pedido del {{ formatDate(cancelTarget()?.fecha_inicio) }} al {{ formatDate(cancelTarget()?.fecha_fin) }}?</p>
+  <div class="dialog-actions">
+    <button pButton type="button" severity="secondary" [outlined]="true" (click)="cancelTarget.set(null)" [disabled]="saving()">Volver</button>
+    <button pButton type="button" severity="danger" (click)="cancelRequest()" [loading]="saving()">Cancelar solicitud</button>
+  </div>
+</p-dialog>

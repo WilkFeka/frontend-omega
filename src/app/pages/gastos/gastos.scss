@@ -286,6 +286,30 @@ h1 {
   gap: 11px;
   cursor: pointer;
 }
+.cash-kpi-control {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 13px;
+  background: #faf5ff;
+  border: 1px solid #ead5f5;
+  border-radius: 10px;
+  cursor: pointer;
+}
+.cash-kpi-control input {
+  width: 18px;
+  height: 18px;
+  accent-color: #9810d5;
+}
+.cash-kpi-control span {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.cash-kpi-control small {
+  color: #71717a;
+  font-size: 0.72rem;
+}
 .paid-control input {
   width: 18px;
   height: 18px;

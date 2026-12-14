@@ -1,0 +1,230 @@
+<p-toast position="bottom-right" />
+
+<section class="panel-card">
+
+  <!-- ====================== TOOLBAR ====================== -->
+
+  <div class="table-toolbar">
+    <div>
+      <h2>Horarios</h2>
+      <span>{{ filteredEmployees().length }} empleados · {{ monthShiftCount() }} turnos</span>
+    </div>
+
+    <input id="schedules-filter-toggle" class="filter-toggle-input" type="checkbox" />
+    <label for="schedules-filter-toggle" class="filter-toggle" title="Mostrar u ocultar filtros" aria-label="Mostrar u ocultar filtros"><i class="pi pi-filter"></i></label>
+
+    <div class="toolbar-actions">
+      <button pButton type="button" severity="danger" [outlined]="true" (click)="clearVisible.set(true)" [disabled]="loading() || totalMonthShifts() === 0"
+        title="Eliminar todos los horarios del mes">
+        <i class="pi pi-eraser"></i> Limpiar mes
+      </button>
+      <button pButton type="button" class="primary-button" (click)="openRandom()" [disabled]="loading()">
+        <i class="pi pi-sparkles"></i> Asignar horarios aleatoriamente
+      </button>
+    </div>
+
+    <div class="filters">
+      <div class="month-nav">
+        <button pButton type="button" [text]="true" [rounded]="true" severity="secondary" aria-label="Mes anterior" (click)="changeMonth(-1)"><i class="pi pi-chevron-left"></i></button>
+        <button type="button" class="month-label" title="Ir al mes actual" (click)="goToCurrentMonth()">{{ monthLabel() }}</button>
+        <button pButton type="button" [text]="true" [rounded]="true" severity="secondary" aria-label="Mes siguiente" (click)="changeMonth(1)"><i class="pi pi-chevron-right"></i></button>
+      </div>
+      <p-select [options]="unionOptions()" optionLabel="label" optionValue="value" [ngModel]="unionFilter()" (ngModelChange)="unionFilter.set($event)" [appendTo]="'body'" />
+      <p-select [options]="positionOptions()" optionLabel="label" optionValue="value" [ngModel]="positionFilter()" (ngModelChange)="positionFilter.set($event)" [appendTo]="'body'" />
+      <p-select [options]="statusOptions" optionLabel="label" optionValue="value" [ngModel]="statusFilter()" (ngModelChange)="statusFilter.set($event)" [appendTo]="'body'" />
+      <span class="search">
+        <i class="pi pi-search"></i>
+        <input pInputText type="search" placeholder="Buscar empleado..." aria-label="Buscar empleado" [ngModel]="search()" (ngModelChange)="search.set($event)" />
+      </span>
+      <button pButton type="button" [text]="true" [rounded]="true" severity="secondary" title="Restablecer filtros" aria-label="Restablecer filtros" (click)="resetFilters()"><i class="pi pi-filter-slash"></i></button>
+    </div>
+  </div>
+
+
+  <!-- ====================== CALENDARIO MENSUAL ====================== -->
+
+  @if (loading()) {
+    <div class="empty"><i class="pi pi-spinner pi-spin"></i><span>Cargando horarios...</span></div>
+  } @else if (loadError()) {
+    <div class="empty">
+      <i class="pi pi-exclamation-circle"></i>
+      <strong>No pudimos recuperar los horarios</strong>
+      <button pButton type="button" severity="secondary" [outlined]="true" (click)="load()"><i class="pi pi-refresh"></i> Reintentar</button>
+    </div>
+  } @else if (filteredEmployees().length === 0) {
+    <div class="empty"><i class="pi pi-users"></i><strong>No hay empleados para los criterios seleccionados</strong></div>
+  } @else {
+    @if (monthShiftCount() === 0) {
+      <p class="notice"><i class="pi pi-info-circle"></i> No hay horarios registrados en {{ monthLabel() }} para los criterios seleccionados.</p>
+    }
+
+    <div class="calendar-scroll">
+      <table class="calendar">
+        <thead>
+          <tr>
+            <th class="sticky">Empleado</th>
+            @for (day of days(); track day.date) {
+              <th [class.weekend]="day.weekend" [class.today]="day.today"><small>{{ day.label }}</small>{{ day.day }}</th>
+            }
+            <th class="total">Horas</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (employee of filteredEmployees(); track employee.id) {
+            <tr>
+              <th class="sticky employee">
+                <button type="button" (click)="openEditor(employee)" [disabled]="employee.estado !== 'ACTIVO'" [title]="employee.estado === 'ACTIVO' ? 'Asignar o modificar horarios' : 'Empleado dado de baja'">
+                  <strong>{{ employee.apellido }}, {{ employee.nombre }}</strong>
+                  <small>{{ employee.position?.nombre || employee.gremio || (employee.estado === 'ACTIVO' ? 'Activo' : 'Inactivo') }}</small>
+                </button>
+              </th>
+              @for (day of days(); track day.date) {
+                @let shift = shiftFor(employee.id, day.date);
+                <td [class.weekend]="day.weekend" [class.today]="day.today" (click)="openEditor(employee)">
+                  @if (onVacation(employee.id, day.date)) {
+                    <span class="cell vacation" title="Vacaciones">V</span>
+                  } @else if (shift) {
+                    <span class="cell" [class.random]="shift.origen === 'ALEATORIO'" [title]="shift.hora_inicio + ' a ' + shift.hora_fin">
+                      {{ shift.hora_inicio.slice(0, 2) }}<small>{{ +shift.horas }}h</small>
+                    </span>
+                  }
+                </td>
+              }
+              <td class="total">{{ hoursByEmployee().get(employee.id) ?? 0 }}</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+
+    <div class="legend">
+      <span><span class="cell sample"></span> Manual</span>
+      <span><span class="cell sample random"></span> Aleatorio</span>
+      <span><span class="cell sample vacation">V</span> Vacaciones aprobadas</span>
+      <span class="muted">Hora de inicio arriba y duración abajo. Hacé clic en un empleado para editar su mes.</span>
+    </div>
+  }
+</section>
+
+
+<!-- ====================== ASIGNAR / MODIFICAR (CU-001-006-001) ====================== -->
+
+<p-dialog [visible]="editVisible()" (visibleChange)="editVisible.set($event)" [modal]="true" [draggable]="false" [resizable]="false"
+  [header]="'Horarios de ' + (editing()?.apellido ?? '') + ', ' + (editing()?.nombre ?? '') + ' · ' + monthLabel()"
+  [style]="{ width: 'min(720px, calc(100vw - 32px))' }">
+
+  <div class="quick-fill">
+    <label>Inicio <input pInputText type="time" [(ngModel)]="defaultStart" /></label>
+    <label>Horas <input pInputText type="number" min="0.5" max="24" step="0.5" [(ngModel)]="defaultHours" /></label>
+    <button pButton type="button" severity="secondary" [outlined]="true" size="small" (click)="applyDefault('weekdays')">Lunes a viernes</button>
+    <button pButton type="button" severity="secondary" [outlined]="true" size="small" (click)="applyDefault('all')">Todos los días</button>
+    <button pButton type="button" severity="danger" [text]="true" size="small" (click)="applyDefault('clear')">Limpiar mes</button>
+  </div>
+
+  <div class="day-list">
+    @for (day of editDays; track day.date) {
+      <div class="day-row" [class.weekend]="day.weekend" [class.off]="!day.works" [class.error]="editErrors()[day.date]">
+        <span class="day-name"><strong>{{ day.day }}</strong> {{ day.label }}</span>
+        @if (day.vacation) {
+          <span class="muted">Vacaciones aprobadas</span>
+        } @else {
+          <p-checkbox [(ngModel)]="day.works" [binary]="true" [inputId]="'works-' + day.date" />
+          <input pInputText type="time" [(ngModel)]="day.start" [disabled]="!day.works" aria-label="Hora de inicio" />
+          <input pInputText type="number" min="0.5" max="24" step="0.5" [(ngModel)]="day.hours" [disabled]="!day.works" aria-label="Horas" />
+          <span class="muted end">{{ day.works ? 'hasta ' + endTime(day) : 'Franco' }}</span>
+        }
+        @if (editErrors()[day.date]) { <small class="field-error">{{ editErrors()[day.date] }}</small> }
+      </div>
+    }
+  </div>
+
+  <div class="dialog-actions">
+    <span class="muted">{{ editHours }} horas en el mes</span>
+    <button pButton type="button" severity="secondary" [outlined]="true" (click)="editVisible.set(false)" [disabled]="saving()">Cancelar</button>
+    <button pButton type="button" class="primary-button" (click)="saveSchedule()" [loading]="saving()"><i class="pi pi-check"></i> Guardar</button>
+  </div>
+</p-dialog>
+
+
+<!-- ====================== ASIGNACIÓN ALEATORIA ====================== -->
+
+<p-dialog [visible]="randomVisible()" (visibleChange)="randomVisible.set($event)" [modal]="true" [draggable]="false" [resizable]="false"
+  [header]="'Asignar horarios aleatoriamente · ' + monthLabel()" [style]="{ width: 'min(560px, calc(100vw - 32px))' }">
+
+  <p class="muted intro">
+    Para cada empleado y cada semana se eligen al azar los días de trabajo entre los habilitados.
+    Se respetan las vacaciones aprobadas y la fecha de ingreso.
+  </p>
+
+  <div class="random-form">
+    <div class="field full">
+      <div class="label-row">
+        <label for="random_employees">Empleados <span>*</span></label>
+        <button type="button" class="link-button" (click)="toggleAllRandomEmployees()" [disabled]="randomEmployeeOptions().length === 0">
+          <i class="pi" [class.pi-check-square]="!allRandomSelected()" [class.pi-stop]="allRandomSelected()"></i>
+          {{ allRandomSelected() ? 'Deseleccionar todos' : 'Seleccionar todos' }}
+        </button>
+      </div>
+      <p-multiselect inputId="random_employees" [options]="randomEmployeeOptions()" optionLabel="label" optionValue="value"
+        [(ngModel)]="random.empleados" [filter]="true" [maxSelectedLabels]="3" selectedItemsLabel="{0} empleados seleccionados" [showToggleAll]="false" placeholder="Seleccionar empleados" [appendTo]="'body'" />
+      @if (randomErrors()['empleados']) { <small class="field-error">{{ randomErrors()['empleados'] }}</small> }
+    </div>
+
+    <div class="field full">
+      <label>Días habilitados <span>*</span></label>
+      <div class="weekday-picker">
+        @for (label of weekdayLabels; track $index) {
+          <button type="button" [class.selected]="random.dias_semana.includes($index)" (click)="toggleWeekday($index)">{{ label }}</button>
+        }
+      </div>
+      @if (randomErrors()['dias_semana']) { <small class="field-error">{{ randomErrors()['dias_semana'] }}</small> }
+    </div>
+
+    <div class="field">
+      <label for="random_days">Días por semana <span>*</span></label>
+      <p-inputnumber inputId="random_days" [(ngModel)]="random.dias_por_semana" [min]="1" [max]="random.dias_semana.length || 1" [showButtons]="true" />
+      @if (randomErrors()['dias_por_semana']) { <small class="field-error">{{ randomErrors()['dias_por_semana'] }}</small> }
+    </div>
+
+    <div class="field">
+      <label for="random_hours">Cantidad de horas <span>*</span></label>
+      <p-inputnumber inputId="random_hours" [(ngModel)]="random.horas" [min]="0.5" [max]="24" [minFractionDigits]="0" [maxFractionDigits]="2" suffix=" h" />
+      @if (randomErrors()['horas']) { <small class="field-error">{{ randomErrors()['horas'] }}</small> }
+    </div>
+
+    <div class="field">
+      <label for="random_start">Hora de inicio <span>*</span></label>
+      <input pInputText id="random_start" type="time" [(ngModel)]="random.hora_inicio" />
+      @if (randomErrors()['hora_inicio']) { <small class="field-error">{{ randomErrors()['hora_inicio'] }}</small> }
+    </div>
+
+    <div class="field checkbox-field">
+      <p-checkbox inputId="random_replace" [(ngModel)]="random.reemplazar" [binary]="true" />
+      <label for="random_replace">Reemplazar los horarios existentes del mes</label>
+    </div>
+  </div>
+
+  <div class="dialog-actions">
+    <button pButton type="button" severity="secondary" [outlined]="true" (click)="randomVisible.set(false)" [disabled]="saving()">Cancelar</button>
+    <button pButton type="button" class="primary-button" (click)="createRandom()" [loading]="saving()"><i class="pi pi-sparkles"></i> Crear</button>
+  </div>
+</p-dialog>
+
+
+<!-- ====================== LIMPIAR MES ====================== -->
+
+<p-dialog [visible]="clearVisible()" (visibleChange)="clearVisible.set($event)" [modal]="true" [draggable]="false" [resizable]="false"
+  header="Limpiar mes" [style]="{ width: 'min(460px, calc(100vw - 32px))' }">
+  <div class="confirm-content">
+    <div class="confirm-icon"><i class="pi pi-eraser"></i></div>
+    <div>
+      <strong>¿Eliminar los horarios de {{ monthLabel() }}?</strong>
+      <p>Se van a borrar los <strong>{{ totalMonthShifts() }}</strong> horarios del mes, de todos los empleados (manuales y aleatorios).</p>
+      <p>Las vacaciones aprobadas no se modifican. Esta acción no se puede deshacer.</p>
+    </div>
+  </div>
+  <div class="dialog-actions">
+    <button pButton type="button" severity="secondary" [outlined]="true" (click)="clearVisible.set(false)" [disabled]="saving()">Cancelar</button>
+    <button pButton type="button" severity="danger" (click)="clearMonth()" [loading]="saving()"><i class="pi pi-eraser"></i> Limpiar mes</button>
+  </div>
+</p-dialog>

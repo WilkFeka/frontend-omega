@@ -16,16 +16,24 @@ import { InputText } from 'primeng/inputtext';
 import { TableModule } from 'primeng/table';
 import { ToastModule } from 'primeng/toast';
 import { MessageService } from 'primeng/api';
+import { MultiSelect } from 'primeng/multiselect';
+import { Select } from 'primeng/select';
+import { TabsModule } from 'primeng/tabs';
 
 import { Api } from '../../services/api';
+import { Auth, SectionKey } from '../../services/auth';
+import { Employee } from '../../models/employee.model';
+import { SectionPicker } from '../../components/section-picker/section-picker';
+import { GruposPermisos } from './grupos-permisos/grupos-permisos';
 
 import {
   CreateUserRequest,
+  PermissionGroup,
+  SectionInfo,
   UpdateUserRequest,
   User
 } from '../../models/user.model';
 
-import { Navbar } from '../../components/navbar/navbar';
 
 
 interface UserForm {
@@ -37,6 +45,9 @@ interface UserForm {
   is_staff: boolean;
   user_active: boolean;
   membership_active: boolean;
+  employee_id: number | null;
+  secciones: SectionKey[];
+  grupos: number[];
 }
 
 
@@ -49,18 +60,30 @@ interface UserForm {
     InputText,
     TableModule,
     ToastModule,
-    Navbar
+    MultiSelect,
+    Select,
+    TabsModule,
+    SectionPicker,
+    GruposPermisos
   ],
   providers: [
     MessageService
   ],
   templateUrl: './usuarios.html',
-  styleUrl: './usuarios.scss'
+  styleUrls: ['./usuarios.scss', './usuarios-permisos.scss']
 })
 export class Usuarios implements OnInit {
 
   private readonly api = inject(Api);
   private readonly messageService = inject(MessageService);
+  private readonly auth = inject(Auth);
+
+  readonly activeTab = signal<'users' | 'groups'>('users');
+  readonly sections = signal<SectionInfo[]>([]);
+  readonly permissionGroups = signal<PermissionGroup[]>([]);
+  readonly employees = signal<Employee[]>([]);
+  readonly isAdmin = computed(() => this.auth.permissions()?.administrador ?? false);
+  readonly fieldErrors = signal<Record<string, string>>({});
 
   readonly users = signal<User[]>([]);
   readonly tenantName = signal('');
@@ -127,8 +150,109 @@ export class Usuarios implements OnInit {
   });
 
 
+  // Empleados que se pueden vincular: los activos que no tienen otro usuario.
+  readonly employeeOptions = computed(() => {
+    const editing = this.editingId();
+    const taken = new Set(
+      this.users()
+        .filter(user => user.id !== editing && user.employee)
+        .map(user => user.employee!.id)
+    );
+
+    return this.employees()
+      .filter(employee => !taken.has(employee.id))
+      .filter(employee => employee.estado === 'ACTIVO' || employee.id === this.form.employee_id)
+      .map(employee => ({
+        label: `${employee.apellido}, ${employee.nombre}${employee.estado === 'ACTIVO' ? '' : ' (inactivo)'}`,
+        value: employee.id
+      }));
+  });
+
+  readonly groupOptions = computed(() =>
+    this.permissionGroups().map(group => ({ label: group.nombre, value: group.id }))
+  );
+
+
   ngOnInit(): void {
     void this.loadUsers();
+    void this.loadPermissionData();
+  }
+
+
+  async loadPermissionData(): Promise<void> {
+    try {
+      const [sections, groups, employees] = await Promise.all([
+        firstValueFrom(this.api.getSections()),
+        firstValueFrom(this.api.getPermissionGroups()),
+        firstValueFrom(this.api.getEmployees())
+      ]);
+
+      this.sections.set(sections.secciones);
+      this.permissionGroups.set(groups.groups);
+      this.employees.set(employees.employees);
+
+    } catch (error) {
+      this.showError(this.getApiError(error));
+    }
+  }
+
+
+  // Cuando cambian los grupos en su pestaña, se refrescan opciones y usuarios.
+  onGroupsChanged(groups: PermissionGroup[]): void {
+    this.permissionGroups.set(groups);
+    void this.loadUsers();
+  }
+
+
+  // Secciones que el usuario ya obtiene por los grupos elegidos en el formulario.
+  inheritedSections(): SectionKey[] {
+    const selected = new Set(this.form.grupos);
+
+    return [...new Set(
+      this.permissionGroups()
+        .filter(group => selected.has(group.id))
+        .flatMap(group => group.secciones)
+    )];
+  }
+
+
+  // Al vincular un empleado se sugiere el portal y se completan nombre y apellido.
+  onEmployeeChange(employeeId: number | null): void {
+    this.form.employee_id = employeeId;
+    this.clearFieldError('employee_id');
+
+    if (employeeId === null) {
+      return;
+    }
+
+    const employee = this.employees().find(item => item.id === employeeId);
+
+    if (employee) {
+      this.form.first_name ||= employee.nombre;
+      this.form.last_name ||= employee.apellido;
+    }
+
+    if (!this.form.secciones.includes('portal') && !this.inheritedSections().includes('portal')) {
+      this.form.secciones = [...this.form.secciones, 'portal'];
+    }
+  }
+
+
+  clearFieldError(field: string): void {
+    if (this.fieldErrors()[field]) {
+      const { [field]: _removed, ...rest } = this.fieldErrors();
+      this.fieldErrors.set(rest);
+    }
+  }
+
+
+  sectionName(key: SectionKey): string {
+    return this.sections().find(section => section.clave === key)?.nombre ?? key;
+  }
+
+
+  employeeName(user: User): string {
+    return user.employee ? `${user.employee.apellido}, ${user.employee.nombre}` : '';
   }
 
 
@@ -157,6 +281,7 @@ export class Usuarios implements OnInit {
   openCreate(): void {
     this.editingId.set(null);
     this.form = this.createEmptyForm();
+    this.fieldErrors.set({});
     this.dialogVisible.set(true);
   }
 
@@ -172,9 +297,13 @@ export class Usuarios implements OnInit {
       password: '',
       is_staff: user.is_staff,
       user_active: user.user_active,
-      membership_active: user.membership_active
+      membership_active: user.membership_active,
+      employee_id: user.employee?.id ?? null,
+      secciones: [...user.secciones],
+      grupos: user.grupos.map(group => group.id)
     };
 
+    this.fieldErrors.set({});
     this.dialogVisible.set(true);
   }
 
@@ -220,7 +349,10 @@ export class Usuarios implements OnInit {
           password: this.form.password,
           first_name: this.form.first_name.trim(),
           last_name: this.form.last_name.trim(),
-          is_staff: this.form.is_staff
+          is_staff: this.form.is_staff,
+          employee_id: this.form.employee_id,
+          secciones: this.form.secciones,
+          grupos: this.form.grupos
         };
 
         await firstValueFrom(
@@ -243,7 +375,10 @@ export class Usuarios implements OnInit {
           last_name: this.form.last_name.trim(),
           is_staff: this.form.is_staff,
           user_active: this.form.user_active,
-          membership_active: this.form.membership_active
+          membership_active: this.form.membership_active,
+          employee_id: this.form.employee_id,
+          secciones: this.form.secciones,
+          grupos: this.form.grupos
         };
 
         if (this.form.password) {
@@ -267,6 +402,10 @@ export class Usuarios implements OnInit {
       }
 
     } catch (error) {
+      if (error instanceof HttpErrorResponse && error.error?.errors) {
+        this.fieldErrors.set(error.error.errors);
+      }
+
       this.showError(
         this.getApiError(error)
       );
@@ -396,7 +535,10 @@ export class Usuarios implements OnInit {
       password: '',
       is_staff: false,
       user_active: true,
-      membership_active: true
+      membership_active: true,
+      employee_id: null,
+      secciones: [],
+      grupos: []
     };
   }
 

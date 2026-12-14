@@ -8,7 +8,6 @@
   background: #f8fafc;
 }
 
-
 /* ====================== HEADER ====================== */
 
 .page-header {
@@ -87,12 +86,11 @@
   }
 }
 
-
 /* ====================== STATS ====================== */
 
 .stats-grid {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
   max-width: 1500px;
   gap: 14px;
   margin: 0 auto 20px;
@@ -129,10 +127,27 @@
     text-overflow: ellipsis;
   }
 
+  small {
+    color: #a1a1aa;
+    font-size: 0.68rem;
+  }
+
   &.total {
     background: linear-gradient(135deg, #ffffff, #faf5ff);
     border-color: #e9d5ff;
   }
+}
+.garnishment-icon {
+  color: #c2410c !important;
+  background: #ffedd5 !important;
+}
+.company-icon {
+  color: #7e22ce !important;
+  background: #f5e6fb !important;
+}
+.company-total {
+  border-color: #e9d5ff;
+  background: #fdfaff;
 }
 
 .stat-icon {
@@ -166,7 +181,6 @@
     background: #f3e8ff;
   }
 }
-
 
 /* ====================== TABLE ====================== */
 
@@ -277,50 +291,59 @@
 }
 
 :host ::ng-deep {
-
   .salaries-table .p-datatable-table {
     width: 100%;
-    min-width: 1150px;
+    min-width: 1380px;
     table-layout: fixed;
   }
 
   .salaries-table .p-datatable-thead > tr > th:nth-child(1),
   .salaries-table .p-datatable-tbody > tr > td:nth-child(1) {
-    width: 20%;
+    width: 18%;
   }
 
   .salaries-table .p-datatable-thead > tr > th:nth-child(2),
   .salaries-table .p-datatable-tbody > tr > td:nth-child(2) {
-    width: 10%;
+    width: 8%;
   }
 
   .salaries-table .p-datatable-thead > tr > th:nth-child(3),
   .salaries-table .p-datatable-tbody > tr > td:nth-child(3) {
-    width: 11%;
+    width: 10%;
   }
 
   .salaries-table .p-datatable-thead > tr > th:nth-child(4),
   .salaries-table .p-datatable-tbody > tr > td:nth-child(4) {
-    width: 15%;
+    width: 10%;
   }
 
   .salaries-table .p-datatable-thead > tr > th:nth-child(5),
   .salaries-table .p-datatable-tbody > tr > td:nth-child(5) {
-    width: 17%;
+    width: 12%;
   }
 
   .salaries-table .p-datatable-thead > tr > th:nth-child(6),
   .salaries-table .p-datatable-tbody > tr > td:nth-child(6) {
-    width: 12%;
+    width: 9%;
   }
 
   .salaries-table .p-datatable-thead > tr > th:nth-child(7),
   .salaries-table .p-datatable-tbody > tr > td:nth-child(7) {
-    width: 12%;
+    width: 10%;
   }
 
   .salaries-table .p-datatable-thead > tr > th:nth-child(8),
   .salaries-table .p-datatable-tbody > tr > td:nth-child(8) {
+    width: 10%;
+  }
+
+  .salaries-table .p-datatable-thead > tr > th:nth-child(9),
+  .salaries-table .p-datatable-tbody > tr > td:nth-child(9) {
+    width: 10%;
+  }
+
+  .salaries-table .p-datatable-thead > tr > th:nth-child(10),
+  .salaries-table .p-datatable-tbody > tr > td:nth-child(10) {
     width: 3%;
   }
 
@@ -384,7 +407,6 @@
   }
 }
 
-
 /* ====================== EMPLOYEE ====================== */
 
 .employee-cell {
@@ -445,13 +467,28 @@
   color: #18181b !important;
   font-weight: 700;
 }
+.garnishment-value {
+  color: #9a3412 !important;
+}
+.garnishment-value strong,
+.garnishment-value small {
+  display: block;
+}
+.garnishment-value small {
+  margin-top: 2px;
+  color: #a16207;
+  font-size: 0.66rem;
+}
+.company-outflow-value {
+  color: #7e22ce !important;
+  font-weight: 750;
+}
 
 .open-column {
   width: 45px;
   color: #a1a1aa !important;
   text-align: right;
 }
-
 
 /* ====================== EMPTY ====================== */
 
@@ -481,19 +518,15 @@
   }
 }
 
-
 /* ====================== RESPONSIVE ====================== */
 
 @media (max-width: 1200px) {
-
   .stats-grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
 
-
 @media (max-width: 768px) {
-
   .salaries-page {
     min-height: calc(100vh - 64px);
     padding: 22px 16px 36px 80px;
@@ -537,12 +570,9 @@
   :host ::ng-deep .toolbar-filters .p-select {
     width: 100%;
   }
-
 }
 
-
 @media (max-width: 520px) {
-
   .stats-grid {
     grid-template-columns: 1fr;
   }

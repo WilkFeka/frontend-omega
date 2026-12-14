@@ -1,5 +1,3 @@
-<!-- <app-navbar></app-navbar> -->
-
 <p-toast position="bottom-right" [life]="3000" />
 
 <section class="users-page">
@@ -16,11 +14,22 @@
       </p>
     </div>
 
-    <button pButton type="button" class="primary-button" (click)="openCreate()">
-      <i class="pi pi-plus"></i>
-      Nuevo usuario
-    </button>
+    @if (activeTab() === 'users') {
+      <button pButton type="button" class="primary-button" (click)="openCreate()">
+        <i class="pi pi-plus"></i>
+        Nuevo usuario
+      </button>
+    }
   </header>
+
+  <p-tabs [value]="activeTab()" (valueChange)="activeTab.set($any($event))" [lazy]="true">
+    <p-tablist>
+      <p-tab value="users"><i class="pi pi-user"></i>&nbsp; Usuarios</p-tab>
+      <p-tab value="groups"><i class="pi pi-shield"></i>&nbsp; Grupos de permisos</p-tab>
+    </p-tablist>
+
+    <p-tabpanels>
+      <p-tabpanel value="users">
 
   <div class="stats-grid">
     <article class="stat-card">
@@ -127,6 +136,8 @@
           <th pSortableColumn="username">Usuario <p-sort-icon field="username" /></th>
           <th pSortableColumn="email">Email <p-sort-icon field="email" /></th>
           <th pSortableColumn="role">Rol <p-sort-icon field="role" /></th>
+          <th>Empleado vinculado</th>
+          <th>Permisos</th>
           <th pSortableColumn="is_active">Estado <p-sort-icon field="is_active" /></th>
           <th pSortableColumn="is_staff">Acceso <p-sort-icon field="is_staff" /></th>
 
@@ -160,6 +171,31 @@
             <span class="badge" [class.badge-admin]="user.is_staff || user.is_superuser">
               {{ getRole(user) }}
             </span>
+          </td>
+
+          <td>
+            @if (user.employee) {
+              <span class="linked-employee"><i class="pi pi-id-card"></i> {{ employeeName(user) }}</span>
+            } @else {
+              <span class="muted-text">—</span>
+            }
+          </td>
+
+          <td>
+            @if (user.is_staff || user.is_superuser) {
+              <span class="muted-text">Todas las secciones</span>
+            } @else if (user.secciones_efectivas.length === 0) {
+              <span class="muted-text">Sin secciones</span>
+            } @else {
+              <div class="permission-chips" [title]="user.secciones_efectivas.map(sectionName.bind(this)).join(', ')">
+                @for (group of user.grupos; track group.id) {
+                  <span class="badge badge-admin"><i class="pi pi-shield"></i> {{ group.nombre }}</span>
+                }
+                @if (user.secciones.length) {
+                  <span class="badge">{{ user.secciones.length }} propia{{ user.secciones.length === 1 ? '' : 's' }}</span>
+                }
+              </div>
+            }
           </td>
 
           <td>
@@ -230,7 +266,7 @@
 
       <ng-template #emptymessage>
         <tr>
-          <td colspan="7">
+          <td colspan="9">
             <div class="empty-state">
               <i class="pi pi-users"></i>
 
@@ -271,6 +307,13 @@
               <small>Acceso</small
               ><strong>{{ user.membership_active ? 'Habilitado' : 'Deshabilitado' }}</strong>
             </div>
+            <div>
+              <small>Empleado</small><strong>{{ employeeName(user) || '—' }}</strong>
+            </div>
+            <div class="wide">
+              <small>Permisos</small
+              ><strong>{{ user.is_staff || user.is_superuser ? 'Todas las secciones' : (user.secciones_efectivas.map(sectionName.bind(this)).join(', ') || 'Sin secciones') }}</strong>
+            </div>
           </div>
           <footer class="mobile-card-actions">
             <button type="button" class="icon-button" (click)="openEdit(user)">
@@ -294,6 +337,16 @@
       }
     </div>
   </section>
+
+      </p-tabpanel>
+
+      <p-tabpanel value="groups">
+        @if (activeTab() === 'groups') {
+          <app-grupos-permisos [sections]="sections()" (groupsChanged)="onGroupsChanged($event)" />
+        }
+      </p-tabpanel>
+    </p-tabpanels>
+  </p-tabs>
 </section>
 
 <p-dialog
@@ -304,7 +357,7 @@
   [resizable]="false"
   [header]="editingId() === null ? 'Nuevo usuario' : 'Editar usuario'"
   [style]="{
-    width: 'min(680px, calc(100vw - 32px))',
+    width: 'min(760px, calc(100vw - 32px))',
   }"
   styleClass="user-dialog"
 >
@@ -385,16 +438,50 @@
           "
         />
       </div>
+
+      <div class="field full-width">
+        <label for="employee_id">Empleado vinculado</label>
+        <p-select inputId="employee_id" [options]="employeeOptions()" optionLabel="label" optionValue="value"
+          [ngModel]="form.employee_id" (ngModelChange)="onEmployeeChange($event)" name="employee_id"
+          [filter]="true" filterBy="label" [showClear]="true" placeholder="Sin empleado vinculado" [appendTo]="'body'"
+          [class.ng-invalid]="!!fieldErrors()['employee_id']" [class.ng-dirty]="!!fieldErrors()['employee_id']" />
+        @if (fieldErrors()['employee_id']) {
+          <small class="field-error">{{ fieldErrors()['employee_id'] }}</small>
+        } @else {
+          <small class="field-hint">Permite que la persona ingrese al portal del empleado y vea sus vacaciones y horarios.</small>
+        }
+      </div>
+    </div>
+
+    <div class="permissions-block">
+      <h3><i class="pi pi-shield"></i> Permisos</h3>
+
+      @if (form.is_staff) {
+        <p class="field-hint">Los administradores acceden a todas las secciones.</p>
+      } @else {
+        <div class="field">
+          <label for="grupos">Grupos de permisos</label>
+          <p-multiselect inputId="grupos" name="grupos" [options]="groupOptions()" optionLabel="label" optionValue="value"
+            [(ngModel)]="form.grupos" display="chip" [showToggleAll]="false" placeholder="Sin grupos" [appendTo]="'body'"
+            emptyMessage="Todavía no hay grupos. Crealos en la pestaña Grupos de permisos." />
+        </div>
+
+        <div class="field">
+          <label>Secciones del usuario</label>
+          <app-section-picker [sections]="sections()" [inherited]="inheritedSections()" [(value)]="form.secciones" />
+          @if (fieldErrors()['secciones']) { <small class="field-error">{{ fieldErrors()['secciones'] }}</small> }
+        </div>
+      }
     </div>
 
     <div class="form-options">
-      <label class="checkbox-option">
-        <input type="checkbox" name="is_staff" [(ngModel)]="form.is_staff" />
+      <label class="checkbox-option" [class.disabled-option]="!isAdmin()">
+        <input type="checkbox" name="is_staff" [(ngModel)]="form.is_staff" [disabled]="!isAdmin()" />
 
         <span>
           <strong>Administrador</strong>
 
-          <small> Puede administrar usuarios. </small>
+          <small> Accede a todas las secciones. </small>
         </span>
       </label>
 
