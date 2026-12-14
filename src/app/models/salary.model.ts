@@ -1,6 +1,5 @@
 export type SalaryStatus = 'LIQUIDADO' | 'ANULADO';
 
-
 export interface SalaryEmployee {
   id: number;
   nombre: string;
@@ -10,13 +9,11 @@ export interface SalaryEmployee {
   group: { id: number; nombre: string } | null;
 }
 
-
 export interface SalaryDiscount {
   id: number;
   descripcion: string;
   importe: string;
 }
-
 
 export interface SalaryAdditional {
   id: number;
@@ -24,6 +21,30 @@ export interface SalaryAdditional {
   importe: string;
 }
 
+export type SalaryGarnishmentType = 'EMBARGO' | 'SUSPENSION';
+export interface SalaryGarnishment {
+  id: number;
+  type: SalaryGarnishmentType;
+  beneficiary_name: string;
+  beneficiary_document: string;
+  payment_reference: string;
+  bank_account: string;
+  importe: string;
+  transferred: boolean;
+  transfer_date: string | null;
+  notes: string;
+}
+export interface SalaryGarnishmentRequest {
+  type: SalaryGarnishmentType;
+  beneficiary_name: string;
+  beneficiary_document: string;
+  payment_reference: string;
+  bank_account: string;
+  importe: string;
+  transferred: boolean;
+  transfer_date: string | null;
+  notes: string;
+}
 
 export interface Salary {
   id: number;
@@ -43,6 +64,10 @@ export interface Salary {
   efectivo: string;
 
   sueldo_total: string;
+  garnishments_total: string;
+  pending_garnishments_total: string;
+  transferred_garnishments_total: string;
+  company_total_outflow: string;
 
   estado: SalaryStatus;
   moneda: string;
@@ -61,14 +86,13 @@ export interface Salary {
 
   discounts?: SalaryDiscount[];
   additionals?: SalaryAdditional[];
+  garnishments?: SalaryGarnishment[];
 }
-
 
 export interface SalaryMonthRow {
   employee: SalaryEmployee;
   salary: Salary | null;
 }
-
 
 export interface SalaryMonthResponse {
   periodo: string;
@@ -76,13 +100,11 @@ export interface SalaryMonthResponse {
   employees: SalaryMonthRow[];
 }
 
-
 export interface EmployeeSalaryResponse {
   employee: SalaryEmployee;
   periodo: string;
   salary: Salary | null;
 }
-
 
 export interface CreateSalaryRequest {
   employee_id: number;
@@ -104,7 +126,6 @@ export interface CreateSalaryRequest {
   observaciones: string;
 }
 
-
 export interface UpdateSalaryRequest {
   periodo?: string;
 
@@ -125,36 +146,30 @@ export interface UpdateSalaryRequest {
   anulado?: boolean;
 }
 
-
 export interface CreateSalaryDiscountRequest {
   descripcion: string;
   importe: string;
 }
-
 
 export interface UpdateSalaryDiscountRequest {
   descripcion?: string;
   importe?: string;
 }
 
-
 export interface SalaryDiscountListResponse {
   count: number;
   discounts: SalaryDiscount[];
 }
-
 
 export interface CreateSalaryAdditionalRequest {
   descripcion: string;
   importe: string;
 }
 
-
 export interface UpdateSalaryAdditionalRequest {
   descripcion?: string;
   importe?: string;
 }
-
 
 export interface SalaryAdditionalListResponse {
   count: number;

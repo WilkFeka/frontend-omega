@@ -47,7 +47,9 @@
         <h2>Composición del reintegro</h2>
         <span>{{ details().length }} detalles</span>
       </div>
-      <button pButton type="button" (click)="openCreate()"><i class="pi pi-plus"></i> Agregar importe</button>
+      <button pButton type="button" (click)="openCreate()">
+        <i class="pi pi-plus"></i> Agregar importe
+      </button>
     </div>
     <p-table
       class="desktop-data-table"
@@ -107,15 +109,52 @@
           <td colspan="3">Total</td>
           <td>{{ formatCurrency(total()) }}</td>
           <td></td></tr></ng-template
-      ></p-table>
+    ></p-table>
     <div class="mobile-record-list">
       @for (item of details(); track item.id; let index = $index) {
         <article class="mobile-record-card" tabindex="0">
-          <div class="mobile-record-header"><div class="mobile-record-avatar">{{ index + 1 }}</div><div><small>Período</small><strong>{{ formatPeriod() }}</strong></div></div>
-          <div class="mobile-record-grid"><div><small>Observación</small><strong>{{ item.observation || 'Sin observación' }}</strong></div><div><small>Importe</small><strong class="mobile-record-positive">{{ formatCurrency(item.amount) }}</strong></div></div>
-          <div class="mobile-record-actions"><button pButton type="button" severity="secondary" [outlined]="true" size="small" (click)="openEdit(item)"><i class="pi pi-pencil"></i> Editar</button><button pButton type="button" severity="danger" [text]="true" size="small" (click)="askDelete(item)"><i class="pi pi-trash"></i> Eliminar</button></div>
+          <div class="mobile-record-header">
+            <div class="mobile-record-avatar">{{ index + 1 }}</div>
+            <div>
+              <small>Período</small><strong>{{ formatPeriod() }}</strong>
+            </div>
+          </div>
+          <div class="mobile-record-grid">
+            <div>
+              <small>Observación</small><strong>{{ item.observation || 'Sin observación' }}</strong>
+            </div>
+            <div>
+              <small>Importe</small
+              ><strong class="mobile-record-positive">{{ formatCurrency(item.amount) }}</strong>
+            </div>
+          </div>
+          <div class="mobile-record-actions">
+            <button
+              pButton
+              type="button"
+              severity="secondary"
+              [outlined]="true"
+              size="small"
+              (click)="openEdit(item)"
+            >
+              <i class="pi pi-pencil"></i> Editar</button
+            ><button
+              pButton
+              type="button"
+              severity="danger"
+              [text]="true"
+              size="small"
+              (click)="askDelete(item)"
+            >
+              <i class="pi pi-trash"></i> Eliminar
+            </button>
+          </div>
         </article>
-      } @empty { <div class="mobile-record-empty"><i class="pi pi-receipt"></i><strong>No hay detalles en este período</strong></div> }
+      } @empty {
+        <div class="mobile-record-empty">
+          <i class="pi pi-receipt"></i><strong>No hay detalles en este período</strong>
+        </div>
+      }
     </div>
   </section>
 </section>
@@ -129,8 +168,18 @@
   [style]="{ width: 'min(540px, calc(100vw - 32px))' }"
   ><form class="form" (ngSubmit)="save()">
     <div class="field">
-      <label>Importe *</label
-      ><div class="money-input"><span>$</span><input pInputText name="amount" type="text" inputmode="decimal" [ngModel]="formatMoneyInput(form.amount)" (ngModelChange)="updateAmount($event)" /></div>
+      <label>Importe *</label>
+      <div class="money-input">
+        <span>$</span
+        ><input
+          pInputText
+          name="amount"
+          type="text"
+          inputmode="decimal"
+          [ngModel]="formatMoneyInput(form.amount)"
+          (ngModelChange)="updateAmount($event)"
+        />
+      </div>
     </div>
     <div class="field">
       <label>Observación</label
@@ -142,6 +191,32 @@
         placeholder="Opcional"
       ></textarea>
     </div>
+    @if (beneficiary()?.delivery_method === 'EFECTIVO') {
+      <label class="cash-kpi-control"
+        ><input
+          type="checkbox"
+          [(ngModel)]="form.include_in_home_cash"
+          name="include_in_home_cash"
+        /><span
+          ><strong>Incluir en el efectivo de Inicio</strong
+          ><small>Este importe formará parte del total a retirar.</small></span
+        ></label
+      >
+      @if (form.include_in_home_cash) {
+        <div class="field">
+          <label>Grupo para el KPI</label
+          ><p-select
+            name="cash_group_id"
+            [options]="groupOptions()"
+            optionLabel="label"
+            optionValue="value"
+            [(ngModel)]="form.cash_group_id"
+            appendTo="body"
+            placeholder="Seleccionar grupo"
+          />
+        </div>
+      }
+    }
     <div class="dialog-actions">
       <button
         pButton

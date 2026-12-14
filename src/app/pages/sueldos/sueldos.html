@@ -96,6 +96,21 @@
         <strong>{{ formatCurrency(totalSalaries()) }}</strong>
       </div>
     </article>
+    <article class="stat-card garnishment">
+      <div class="stat-icon garnishment-icon"><i class="pi pi-shield"></i></div>
+      <div>
+        <span>Embargos y suspensiones</span
+        ><strong>{{ formatCurrency(totalGarnishments()) }}</strong
+        ><small>{{ formatCurrency(pendingGarnishments()) }} pendiente</small>
+      </div>
+    </article>
+    <article class="stat-card company-total">
+      <div class="stat-icon company-icon"><i class="pi pi-chart-line"></i></div>
+      <div>
+        <span>Salida total empresa</span><strong>{{ formatCurrency(totalCompanyOutflow()) }}</strong
+        ><small>Sueldos + terceros</small>
+      </div>
+    </article>
   </section>
 
   <!-- ====================== TABLE ====================== -->
@@ -112,7 +127,13 @@
       </div>
 
       <input id="salaries-filter-toggle" class="filter-toggle-input" type="checkbox" />
-      <label for="salaries-filter-toggle" class="filter-toggle" title="Mostrar u ocultar filtros" aria-label="Mostrar u ocultar filtros"><i class="pi pi-filter"></i></label>
+      <label
+        for="salaries-filter-toggle"
+        class="filter-toggle"
+        title="Mostrar u ocultar filtros"
+        aria-label="Mostrar u ocultar filtros"
+        ><i class="pi pi-filter"></i
+      ></label>
 
       <div class="toolbar-filters">
         <p-select
@@ -268,6 +289,22 @@
             </span>
             <p-sort-icon field="salary.sueldo_total" />
           </th>
+          <th pSortableColumn="salary.garnishments_total">
+            <span
+              class="header-with-tooltip"
+              pTooltip="Obligaciones a transferir a terceros. No reducen nuevamente el neto del recibo."
+              tooltipPosition="top"
+              >Embargos <i class="pi pi-info-circle"></i></span
+            ><p-sort-icon field="salary.garnishments_total" />
+          </th>
+          <th pSortableColumn="salary.company_total_outflow">
+            <span
+              class="header-with-tooltip"
+              pTooltip="Sueldo total del empleado más embargos y suspensiones."
+              tooltipPosition="top"
+              >Salida empresa <i class="pi pi-info-circle"></i></span
+            ><p-sort-icon field="salary.company_total_outflow" />
+          </th>
           <th></th>
         </tr>
       </ng-template>
@@ -344,6 +381,23 @@
               -
             }
           </td>
+          <td class="garnishment-value">
+            @if (row.salary) {
+              <strong>{{ formatCurrency(row.salary.garnishments_total) }}</strong>
+              @if (+row.salary.pending_garnishments_total > 0) {
+                <small>{{ formatCurrency(row.salary.pending_garnishments_total) }} pendiente</small>
+              }
+            } @else {
+              -
+            }
+          </td>
+          <td class="company-outflow-value">
+            @if (row.salary) {
+              {{ formatCurrency(row.salary.company_total_outflow) }}
+            } @else {
+              -
+            }
+          </td>
 
           <td class="open-column">
             <i class="pi pi-chevron-right"></i>
@@ -353,7 +407,7 @@
 
       <ng-template #emptymessage>
         <tr>
-          <td colspan="8" class="empty-cell">
+          <td colspan="10" class="empty-cell">
             <div class="empty-state">
               <i class="pi pi-wallet"></i>
 
@@ -407,10 +461,24 @@
               <small>Efectivo</small
               ><strong>{{ row.salary ? formatCurrency(row.salary.ajuste_efectivo) : '—' }}</strong>
             </div>
+            <div>
+              <small>Embargos</small
+              ><strong>{{
+                row.salary ? formatCurrency(row.salary.garnishments_total) : '—'
+              }}</strong>
+            </div>
+            <div>
+              <small>Pendiente a terceros</small
+              ><strong class="negative">{{
+                row.salary ? formatCurrency(row.salary.pending_garnishments_total) : '—'
+              }}</strong>
+            </div>
           </div>
           <footer class="mobile-card-total">
-            <span>Sueldo total</span
-            ><strong>{{ row.salary ? formatCurrency(row.salary.sueldo_total) : '—' }}</strong>
+            <span>Salida total empresa</span
+            ><strong>{{
+              row.salary ? formatCurrency(row.salary.company_total_outflow) : '—'
+            }}</strong>
           </footer>
         </article>
       } @empty {

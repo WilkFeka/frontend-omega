@@ -21,10 +21,16 @@ import {
   Employee,
   EmployeeGroup,
   EmployeePosition,
+  FieldErrors,
   UpdateEmployeeRequest
 } from '../../models/employee.model';
 import { Grupos } from './grupos/grupos';
 import { Cargos } from './cargos/cargos';
+import { Vacaciones } from './vacaciones/vacaciones';
+import { Horarios } from './horarios/horarios';
+
+
+type EmployeesSection = 'employees' | 'vacations' | 'schedules' | 'groups' | 'positions';
 
 
 interface EmployeeForm {
@@ -55,7 +61,9 @@ interface EmployeeForm {
     Select,
     TabsModule,
     Grupos,
-    Cargos
+    Cargos,
+    Vacaciones,
+    Horarios
   ],
   providers: [MessageService, ConfirmationService],
   templateUrl: './empleados.html',
@@ -71,7 +79,9 @@ export class Empleados implements OnInit {
   readonly loading = signal(false);
   readonly saving = signal(false);
   readonly search = signal('');
-  readonly activeSection = signal<'employees' | 'groups' | 'positions'>('employees');
+  readonly activeSection = signal<EmployeesSection>('employees');
+  readonly loadError = signal(false);
+  readonly fieldErrors = signal<FieldErrors>({});
   readonly groups = signal<EmployeeGroup[]>([]);
   readonly positions = signal<EmployeePosition[]>([]);
   readonly groupFilter = signal<number | null>(null);
@@ -83,9 +93,10 @@ export class Empleados implements OnInit {
   readonly confirmVisible = signal(false);
 
   readonly editingId = signal<number | null>(null);
-  readonly employeeToDelete = signal<Employee | null>(null);
+  readonly employeeToDeactivate = signal<Employee | null>(null);
 
   form: EmployeeForm = this.createEmptyForm();
+  deactivationDate = this.today();
 
 
   readonly filteredEmployees = computed(() => {
@@ -109,7 +120,7 @@ export class Empleados implements OnInit {
       const matchesPosition = this.positionFilter() === null || employee.position?.id === this.positionFilter();
       const matchesUnion = this.unionFilter() === null || employee.gremio === this.unionFilter();
       const matchesStatus = this.statusFilter() === 'ALL'
-        || (this.statusFilter() === 'ACTIVE' ? !employee.fecha_baja : !!employee.fecha_baja);
+        || (this.statusFilter() === 'ACTIVE' ? employee.estado === 'ACTIVO' : employee.estado === 'INACTIVO');
       return matchesSearch && matchesGroup && matchesPosition && matchesUnion && matchesStatus;
     });
   });
@@ -129,8 +140,16 @@ export class Empleados implements OnInit {
     return this.employees().filter(employee => !!employee.fecha_ingreso).length;
   });
 
-  readonly activeCount = computed(() => this.employees().filter(employee => !employee.fecha_baja).length);
-  readonly inactiveCount = computed(() => this.employees().filter(employee => !!employee.fecha_baja).length);
+  readonly activeCount = computed(() => this.employees().filter(employee => employee.estado === 'ACTIVO').length);
+  readonly inactiveCount = computed(() => this.employees().filter(employee => employee.estado === 'INACTIVO').length);
+
+  readonly hasActiveFilters = computed(() =>
+    !!this.search().trim()
+    || this.groupFilter() !== null
+    || this.positionFilter() !== null
+    || this.unionFilter() !== null
+    || this.statusFilter() !== 'ALL'
+  );
 
 
   readonly groupOptions = computed(() => [
@@ -186,6 +205,7 @@ export class Empleados implements OnInit {
 
   async loadEmployees(): Promise<void> {
     this.loading.set(true);
+    this.loadError.set(false);
 
     try {
       const response = await firstValueFrom(
@@ -195,6 +215,7 @@ export class Empleados implements OnInit {
       this.employees.set(response.employees);
 
     } catch (error) {
+      this.loadError.set(true);
       this.showError(this.getApiError(error));
 
     } finally {
@@ -204,6 +225,7 @@ export class Empleados implements OnInit {
 
 
   openCreate(): void {
+    this.fieldErrors.set({});
     this.editingId.set(null);
     this.form = this.createEmptyForm();
     this.dialogVisible.set(true);
@@ -211,6 +233,7 @@ export class Empleados implements OnInit {
 
 
   openEdit(employee: Employee): void {
+    this.fieldErrors.set({});
     this.editingId.set(employee.id);
 
     this.form = {
@@ -240,77 +263,61 @@ export class Empleados implements OnInit {
 
 
   async saveEmployee(): Promise<void> {
-    if (!this.form.nombre.trim()) {
-      this.showError('El nombre es obligatorio.');
-      return;
-    }
+    // CU-001-001-001: la validación completa la hace el servidor; acá solo
+    // se marcan los obligatorios para no enviar un formulario vacío.
+    const missing: FieldErrors = {};
 
-    if (!this.form.apellido.trim()) {
-      this.showError('El apellido es obligatorio.');
-      return;
-    }
+    if (!this.form.nombre.trim()) missing['nombre'] = 'El nombre es obligatorio.';
+    if (!this.form.apellido.trim()) missing['apellido'] = 'El apellido es obligatorio.';
+    if (!this.form.fecha_nacimiento) missing['fecha_nacimiento'] = 'Este dato es obligatorio.';
 
-    if (!this.form.fecha_nacimiento) {
-      this.showError('La fecha de nacimiento es obligatoria.');
+    this.fieldErrors.set(missing);
+
+    if (Object.keys(missing).length) {
+      this.showError('Completá los campos obligatorios.');
       return;
     }
 
     this.saving.set(true);
 
+    const payload: CreateEmployeeRequest & UpdateEmployeeRequest = {
+      nombre: this.form.nombre.trim(),
+      apellido: this.form.apellido.trim(),
+      direccion: this.form.direccion.trim() || null,
+      matricula: this.form.matricula.trim() || null,
+      gremio: this.form.gremio.trim() || null,
+      telefono: this.form.telefono.trim() || null,
+      fecha_nacimiento: this.form.fecha_nacimiento,
+      fecha_ingreso: this.form.fecha_ingreso || null,
+      group_id: this.form.group_id,
+      position_id: this.form.position_id
+    };
+
     try {
       const employeeId = this.editingId();
 
       if (employeeId === null) {
-        const payload: CreateEmployeeRequest = {
-          nombre: this.form.nombre.trim(),
-          apellido: this.form.apellido.trim(),
-          direccion: this.form.direccion.trim() || null,
-          matricula: this.form.matricula.trim() || null,
-          gremio: this.form.gremio.trim() || null,
-          telefono: this.form.telefono.trim() || null,
-          fecha_nacimiento: this.form.fecha_nacimiento,
-          fecha_ingreso: this.form.fecha_ingreso || null,
-          group_id: this.form.group_id,
-          position_id: this.form.position_id
-        };
-
-        await firstValueFrom(
-          this.api.createEmployee(payload)
-        );
-
-        this.dialogVisible.set(false);
-
-        await this.loadEmployees();
-
-        this.showSuccess('Empleado creado correctamente.');
-
+        await firstValueFrom(this.api.createEmployee(payload));
       } else {
-        const payload: UpdateEmployeeRequest = {
-          nombre: this.form.nombre.trim(),
-          apellido: this.form.apellido.trim(),
-          direccion: this.form.direccion.trim() || null,
-          matricula: this.form.matricula.trim() || null,
-          gremio: this.form.gremio.trim() || null,
-          telefono: this.form.telefono.trim() || null,
-          fecha_nacimiento: this.form.fecha_nacimiento,
-          fecha_ingreso: this.form.fecha_ingreso || null,
-          group_id: this.form.group_id,
-          position_id: this.form.position_id
-        };
-
-        await firstValueFrom(
-          this.api.updateEmployee(employeeId, payload)
-        );
-
-        this.dialogVisible.set(false);
-
-        await this.loadEmployees();
-
-        this.showSuccess('Empleado actualizado correctamente.');
+        await firstValueFrom(this.api.updateEmployee(employeeId, payload));
       }
 
+      this.dialogVisible.set(false);
+      await this.loadEmployees();
+
+      this.showSuccess(
+        employeeId === null
+          ? 'Empleado registrado correctamente.'
+          : 'Empleado actualizado correctamente.'
+      );
+
     } catch (error) {
-      this.showError(this.getApiError(error));
+      if (error instanceof HttpErrorResponse && error.error?.errors) {
+        this.fieldErrors.set(error.error.errors);
+        this.showError(error.error.detail ?? 'Revisá los campos marcados.');
+      } else {
+        this.showError(this.getApiError(error));
+      }
 
     } finally {
       this.saving.set(false);
@@ -318,14 +325,31 @@ export class Empleados implements OnInit {
   }
 
 
-  askDelete(employee: Employee): void {
-    this.employeeToDelete.set(employee);
+  fieldError(field: string): string | null {
+    return this.fieldErrors()[field] ?? null;
+  }
+
+
+  clearFieldError(field: string): void {
+    if (!this.fieldErrors()[field]) {
+      return;
+    }
+
+    const { [field]: _removed, ...rest } = this.fieldErrors();
+    this.fieldErrors.set(rest);
+  }
+
+
+  // CU-001-003 Baja empleado: diálogo que identifica al empleado.
+  askDeactivate(employee: Employee): void {
+    this.employeeToDeactivate.set(employee);
+    this.deactivationDate = this.today();
     this.confirmVisible.set(true);
   }
 
 
-  async deleteEmployee(): Promise<void> {
-    const employee = this.employeeToDelete();
+  async deactivateEmployee(): Promise<void> {
+    const employee = this.employeeToDeactivate();
 
     if (!employee) {
       return;
@@ -335,15 +359,15 @@ export class Empleados implements OnInit {
 
     try {
       await firstValueFrom(
-        this.api.deleteEmployee(employee.id)
+        this.api.deactivateEmployee(employee.id, { fecha_baja: this.deactivationDate || null })
       );
 
       this.confirmVisible.set(false);
-      this.employeeToDelete.set(null);
+      this.employeeToDeactivate.set(null);
 
       await this.loadEmployees();
 
-      this.showSuccess('Empleado eliminado correctamente.');
+      this.showSuccess(`${this.getFullName(employee)} quedó dado de baja.`);
 
     } catch (error) {
       this.showError(this.getApiError(error));
@@ -354,19 +378,25 @@ export class Empleados implements OnInit {
   }
 
 
-  toggleEmployeeStatus(employee: Employee): void {
-    const reactivating = !!employee.fecha_baja;
+  askReactivate(employee: Employee): void {
     this.confirmationService.confirm({
-      header: reactivating ? 'Dar de alta' : 'Dar de baja',
-      message: reactivating
-        ? '¿Confirmás que querés volver a dar de alta a este empleado?'
-        : 'El empleado dejará de aparecer en sueldos desde el mes actual.',
-      icon: 'pi pi-exclamation-triangle',
-      acceptLabel: reactivating ? 'Dar de alta' : 'Dar de baja',
+      header: 'Reincorporar empleado',
+      message: `¿Confirmás que querés reincorporar a ${this.getFullName(employee)}? Volverá a figurar como activo.`,
+      icon: 'pi pi-user-plus',
+      acceptLabel: 'Reincorporar',
       rejectLabel: 'Cancelar',
       rejectButtonProps: { severity: 'secondary', outlined: true },
-      accept: () => void this.applyEmployeeStatus(employee)
+      accept: () => void this.reactivateEmployee(employee)
     });
+  }
+
+
+  toggleEmployeeStatus(employee: Employee): void {
+    if (employee.estado === 'ACTIVO') {
+      this.askDeactivate(employee);
+    } else {
+      this.askReactivate(employee);
+    }
   }
 
 
@@ -379,30 +409,17 @@ export class Empleados implements OnInit {
   }
 
 
-  private async applyEmployeeStatus(employee: Employee): Promise<void> {
-    const reactivating = !!employee.fecha_baja;
-
+  private async reactivateEmployee(employee: Employee): Promise<void> {
     this.saving.set(true);
 
     try {
-      const today = new Date();
-      const fechaBaja = reactivating
-        ? null
-        : `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
-
-      await firstValueFrom(
-        this.api.updateEmployee(employee.id, { fecha_baja: fechaBaja })
-      );
-
+      await firstValueFrom(this.api.reactivateEmployee(employee.id));
       await this.loadEmployees();
-      this.showSuccess(
-        reactivating
-          ? 'Empleado dado de alta nuevamente.'
-          : 'Empleado dado de baja correctamente.'
-      );
+      this.showSuccess(`${this.getFullName(employee)} fue reincorporado.`);
 
     } catch (error) {
       this.showError(this.getApiError(error));
+
     } finally {
       this.saving.set(false);
     }
@@ -445,6 +462,12 @@ export class Empleados implements OnInit {
   }
 
 
+  private today(): string {
+    const today = new Date();
+    return `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+  }
+
+
   private createEmptyForm(): EmployeeForm {
     return {
       nombre: '',
@@ -468,6 +491,10 @@ export class Empleados implements OnInit {
           error.error?.detail ??
           'No tenés permisos para administrar empleados.'
         );
+      }
+
+      if (error.status === 0) {
+        return 'No se pudo conectar con el servidor. Intentá nuevamente.';
       }
 
       if (error.error?.errors) {

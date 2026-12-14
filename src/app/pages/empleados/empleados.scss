@@ -651,3 +651,26 @@ button.p-button.primary-button,
     transition: none !important;
   }
 }
+
+
+/* =========================================
+   VALIDACIÓN Y ESTADO
+   ========================================= */
+
+.field-error {
+  color: #dc2626;
+  font-size: 0.74rem;
+  font-weight: 500;
+}
+
+.employee-name-status small.status-active {
+  color: #15803d;
+}
+
+.empty-state .secondary-button {
+  margin-top: 6px;
+}
+
+.confirm-content .field {
+  margin-top: 14px;
+}

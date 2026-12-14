@@ -384,6 +384,32 @@
         appendTo="body"
       />
     </div>
+    @if (form.payment_method === 'EFECTIVO') {
+      <label class="cash-kpi-control full"
+        ><input
+          type="checkbox"
+          [(ngModel)]="form.include_in_home_cash"
+          name="include_in_home_cash"
+        /><span
+          ><strong>Incluir en el efectivo de Inicio</strong
+          ><small>Este importe formará parte del total a retirar.</small></span
+        ></label
+      >
+      @if (form.include_in_home_cash) {
+        <div class="field full">
+          <label>Grupo para el KPI</label
+          ><p-select
+            name="cash_group_id"
+            [options]="groupOptions()"
+            optionLabel="label"
+            optionValue="value"
+            [(ngModel)]="form.cash_group_id"
+            appendTo="body"
+            placeholder="Seleccionar grupo"
+          />
+        </div>
+      }
+    }
     <div class="field full">
       <label>Importe *</label>
       <div class="money-input">

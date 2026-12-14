@@ -3,6 +3,19 @@ import { HttpClient } from '@angular/common/http';
 import * as i0 from "@angular/core";
 export class Api {
     http = inject(HttpClient);
+    getHomeCashDashboard(period) {
+        return this.http.get('/api/inicio/efectivo/', {
+            params: { periodo: period },
+            withCredentials: true,
+        });
+    }
+    updateHomeStarlink(period, starlinkAmount, starlinkGroupId) {
+        return this.http.patch('/api/inicio/efectivo/', {
+            period: `${period}-01`,
+            starlink_amount: starlinkAmount,
+            starlink_group_id: starlinkGroupId,
+        }, { withCredentials: true });
+    }
     // *====================== EXPENSES ======================*
     getExpenses(period) {
         return this.http.get('/api/gastos/', {
@@ -241,6 +254,19 @@ export class Api {
     }
     deleteSalaryAdditional(salaryId, additionalId) {
         return this.http.delete(`/api/salarios/${salaryId}/adicionales/${additionalId}/`, {
+            withCredentials: true,
+        });
+    }
+    createSalaryGarnishment(salaryId, data) {
+        return this.http.post(`/api/salarios/${salaryId}/embargos/`, data, {
+            withCredentials: true,
+        });
+    }
+    updateSalaryGarnishment(salaryId, garnishmentId, data) {
+        return this.http.patch(`/api/salarios/${salaryId}/embargos/${garnishmentId}/`, data, { withCredentials: true });
+    }
+    deleteSalaryGarnishment(salaryId, garnishmentId) {
+        return this.http.delete(`/api/salarios/${salaryId}/embargos/${garnishmentId}/`, {
             withCredentials: true,
         });
     }

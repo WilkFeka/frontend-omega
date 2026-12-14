@@ -1,5 +1,6 @@
 import {
   Component,
+  computed,
   inject,
   signal
 } from '@angular/core';
@@ -14,7 +15,12 @@ import { firstValueFrom } from 'rxjs';
 import { MenuItem } from 'primeng/api';
 import { Menu } from 'primeng/menu';
 
-import { Auth } from '../../services/auth';
+import { Auth, SectionKey } from '../../services/auth';
+
+
+interface NavItem extends MenuItem {
+  seccion: SectionKey;
+}
 
 
 @Component({
@@ -36,51 +42,31 @@ export class Navbar {
   readonly loggingOut = signal(false);
   readonly logoutError = signal('');
 
-  readonly items: MenuItem[] = [
-    {
-      label: 'Inicio',
-      icon: 'pi pi-home',
-      routerLink: '/home'
-    },
-    {
-      label: 'Usuarios',
-      icon: 'pi pi-users',
-      routerLink: '/usuarios'
-    },
-    {
-      label: 'Configuración',
-      icon: 'pi pi-cog',
-      routerLink: '/configuracion'
-    },
-    {
-      label: 'Empleados',
-      icon: 'pi pi-id-card',
-      routerLink: '/empleados'
-    },
-    {
-      label: 'Sueldos',
-      icon: 'pi pi-wallet',
-      routerLink: '/sueldos'
-    },
-    {
-      label: 'Préstamos',
-      icon: 'pi pi-money-bill',
-      routerLink: '/prestamos'
-    },
-    {
-      label: 'Reintegro IVA',
-      icon: 'pi pi-percentage',
-      routerLink: '/reintegro-iva'
-    },
-    {
-      label: 'Gastos',
-      icon: 'pi pi-credit-card',
-      routerLink: '/gastos'
-    }
+  private readonly allItems: NavItem[] = [
+    { label: 'Mi portal', icon: 'pi pi-user', routerLink: '/portal', seccion: 'portal' },
+    { label: 'Inicio', icon: 'pi pi-home', routerLink: '/home', seccion: 'inicio' },
+    { label: 'Usuarios', icon: 'pi pi-users', routerLink: '/usuarios', seccion: 'usuarios' },
+    { label: 'Configuración', icon: 'pi pi-cog', routerLink: '/configuracion', seccion: 'configuracion' },
+    { label: 'Empleados', icon: 'pi pi-id-card', routerLink: '/empleados', seccion: 'empleados' },
+    { label: 'Sueldos', icon: 'pi pi-wallet', routerLink: '/sueldos', seccion: 'sueldos' },
+    { label: 'Préstamos', icon: 'pi pi-money-bill', routerLink: '/prestamos', seccion: 'prestamos' },
+    { label: 'Reintegro IVA', icon: 'pi pi-percentage', routerLink: '/reintegro-iva', seccion: 'reintegro_iva' },
+    { label: 'Gastos', icon: 'pi pi-credit-card', routerLink: '/gastos', seccion: 'gastos' }
   ];
 
-  readonly mobileMoreItems: MenuItem[] = [
-    ...this.items.slice(4).map(item => ({
+  // Solo las secciones que el usuario tiene asignadas (propias o por grupo).
+  // El portal se muestra únicamente si el usuario está vinculado a un empleado.
+  readonly items = computed<MenuItem[]>(() => {
+    const permissions = this.auth.permissions();
+
+    return this.allItems.filter(item =>
+      permissions?.secciones.includes(item.seccion) &&
+      (item.seccion !== 'portal' || !!permissions.empleado)
+    );
+  });
+
+  readonly mobileMoreItems = computed<MenuItem[]>(() => [
+    ...this.items().slice(4).map(item => ({
       ...item,
       command: () => {
         void this.router.navigateByUrl(String(item.routerLink));
@@ -94,7 +80,7 @@ export class Navbar {
       styleClass: 'mobile-menu-logout',
       command: () => void this.logout()
     }
-  ];
+  ]);
 
 
   toggleNavbar(): void {

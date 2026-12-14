@@ -26,6 +26,8 @@ export interface VatRefundDetail {
   period: string;
   amount: string;
   observation: string;
+  include_in_home_cash: boolean;
+  cash_group: { id: number; nombre: string } | null;
 }
 
 export interface VatRefundDetailListResponse {
@@ -36,5 +38,15 @@ export interface VatRefundDetailListResponse {
   details: VatRefundDetail[];
 }
 
-export interface VatBeneficiaryRequest { nombre: string; apellido: string; delivery_method: VatDeliveryMethod; }
-export interface VatRefundDetailRequest { period: string; amount: number; observation: string; }
+export interface VatBeneficiaryRequest {
+  nombre: string;
+  apellido: string;
+  delivery_method: VatDeliveryMethod;
+}
+export interface VatRefundDetailRequest {
+  period: string;
+  amount: number;
+  observation: string;
+  include_in_home_cash: boolean;
+  cash_group_id: number | null;
+}

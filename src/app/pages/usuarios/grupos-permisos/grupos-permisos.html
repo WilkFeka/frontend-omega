@@ -1,0 +1,124 @@
+<p-toast position="bottom-right" />
+
+<section class="groups-card">
+  <div class="table-toolbar">
+    <div>
+      <h2>Grupos de permisos</h2>
+      <span>{{ filteredGroups().length }} resultados</span>
+    </div>
+
+    <button pButton type="button" class="primary-button" (click)="openCreate()">
+      <i class="pi pi-plus"></i> Nuevo grupo
+    </button>
+    <input id="permission-groups-filter-toggle" class="filter-toggle-input" type="checkbox" />
+    <label for="permission-groups-filter-toggle" class="filter-toggle" title="Mostrar u ocultar filtros" aria-label="Mostrar u ocultar filtros"><i class="pi pi-filter"></i></label>
+    <div class="filters">
+      <span class="search">
+        <i class="pi pi-search"></i>
+        <input pInputText type="search" placeholder="Buscar grupo..." aria-label="Buscar grupo" [ngModel]="search()" (ngModelChange)="search.set($event)" />
+      </span>
+    </div>
+  </div>
+
+  <p-table class="desktop-data-table" [value]="filteredGroups()" [loading]="loading()" [paginator]="filteredGroups().length > 10" [rows]="10" styleClass="permission-groups-table">
+    <ng-template #header>
+      <tr>
+        <th pSortableColumn="nombre">Grupo <p-sort-icon field="nombre" /></th>
+        <th>Secciones habilitadas</th>
+        <th>Usuarios</th>
+        <th class="actions-column">Acciones</th>
+      </tr>
+    </ng-template>
+    <ng-template #body let-group>
+      <tr>
+        <td>
+          <strong>{{ group.nombre }}</strong>
+          @if (group.descripcion) { <small class="muted">{{ group.descripcion }}</small> }
+        </td>
+        <td>
+          <div class="chips">
+            @for (key of group.secciones; track key) { <span class="chip">{{ sectionName(key) }}</span> }
+          </div>
+        </td>
+        <td>
+          @if (group.miembros.length) {
+            <span [title]="group.miembros.map(m => m.username).join(', ')">{{ group.miembros.length }} usuario{{ group.miembros.length === 1 ? '' : 's' }}</span>
+          } @else { <span class="muted">Sin usuarios</span> }
+        </td>
+        <td class="row-actions">
+          <button pButton type="button" severity="secondary" [text]="true" [rounded]="true" title="Editar" aria-label="Editar grupo" (click)="openEdit(group)"><i class="pi pi-pencil"></i></button>
+          <button pButton type="button" severity="danger" [text]="true" [rounded]="true" title="Eliminar" aria-label="Eliminar grupo" (click)="askDelete(group)"><i class="pi pi-trash"></i></button>
+        </td>
+      </tr>
+    </ng-template>
+    <ng-template #emptymessage>
+      <tr><td colspan="4">
+        <div class="empty">
+          <i class="pi pi-shield"></i>
+          @if (loadError()) {
+            <strong>No pudimos recuperar los grupos</strong>
+            <button pButton type="button" severity="secondary" [outlined]="true" (click)="load()"><i class="pi pi-refresh"></i> Reintentar</button>
+          } @else if (search()) {
+            <strong>Sin coincidencias</strong><span>No encontramos grupos con la búsqueda actual.</span>
+          } @else {
+            <strong>No hay grupos de permisos</strong><span>Creá un grupo (por ejemplo "Empleados") para asignar las mismas secciones a varios usuarios.</span>
+          }
+        </div>
+      </td></tr>
+    </ng-template>
+  </p-table>
+
+  <div class="mobile-record-list">
+    @for (group of filteredGroups(); track group.id) {
+      <article class="mobile-record-card" tabindex="0">
+        <div class="mobile-record-header"><div class="mobile-record-avatar"><i class="pi pi-shield"></i></div><div><small>Grupo de permisos</small><strong>{{ group.nombre }}</strong></div></div>
+        <div class="chips">@for (key of group.secciones; track key) { <span class="chip">{{ sectionName(key) }}</span> }</div>
+        <div class="mobile-record-actions"><button pButton type="button" severity="secondary" [outlined]="true" size="small" (click)="openEdit(group)"><i class="pi pi-pencil"></i> Editar</button><button pButton type="button" severity="danger" [text]="true" size="small" (click)="askDelete(group)"><i class="pi pi-trash"></i> Eliminar</button></div>
+      </article>
+    } @empty { <div class="mobile-record-empty"><i class="pi pi-shield"></i><strong>No hay grupos de permisos</strong></div> }
+  </div>
+</section>
+
+<p-dialog [visible]="dialogVisible()" (visibleChange)="dialogVisible.set($event)" [modal]="true" [draggable]="false" [resizable]="false"
+  [header]="editingId() === null ? 'Nuevo grupo de permisos' : 'Modificar grupo de permisos'" [style]="{ width: 'min(680px, calc(100vw - 32px))' }">
+  <form (ngSubmit)="save()">
+    <div class="form-grid">
+      <div class="field">
+        <label for="permission_group_name">Nombre <span>*</span></label>
+        <input pInputText id="permission_group_name" name="nombre" [(ngModel)]="form.nombre" maxlength="80" placeholder="Ej: Empleados"
+          [class.ng-invalid]="!!errors()['nombre']" [class.ng-dirty]="!!errors()['nombre']" />
+        @if (errors()['nombre']) { <small class="field-error">{{ errors()['nombre'] }}</small> }
+      </div>
+      <div class="field">
+        <label for="permission_group_description">Descripción</label>
+        <input pInputText id="permission_group_description" name="descripcion" [(ngModel)]="form.descripcion" maxlength="255" placeholder="Opcional" />
+      </div>
+    </div>
+
+    <div class="field">
+      <label>Secciones que puede ver <span>*</span></label>
+      <app-section-picker [sections]="sections()" [(value)]="form.secciones" />
+      @if (errors()['secciones']) { <small class="field-error">{{ errors()['secciones'] }}</small> }
+    </div>
+
+    <div class="dialog-actions">
+      <button pButton type="button" severity="secondary" [outlined]="true" (click)="dialogVisible.set(false)" [disabled]="saving()">Cancelar</button>
+      <button pButton type="submit" class="primary-button" [loading]="saving()"><i class="pi pi-check"></i> Guardar</button>
+    </div>
+  </form>
+</p-dialog>
+
+<p-dialog [visible]="confirmVisible()" (visibleChange)="confirmVisible.set($event)" [modal]="true" [draggable]="false" [resizable]="false"
+  header="Eliminar grupo de permisos" [style]="{ width: 'min(460px, calc(100vw - 32px))' }">
+  <div class="confirm-copy">
+    <i class="pi pi-exclamation-triangle"></i>
+    <div>
+      <strong>¿Eliminar el grupo {{ groupToDelete()?.nombre }}?</strong>
+      <p>Sus {{ groupToDelete()?.miembros?.length ?? 0 }} usuarios perderán las secciones que tenían por este grupo; conservan las asignadas directamente.</p>
+    </div>
+  </div>
+  <div class="dialog-actions">
+    <button pButton type="button" severity="secondary" [outlined]="true" (click)="confirmVisible.set(false)" [disabled]="saving()">Cancelar</button>
+    <button pButton type="button" severity="danger" [loading]="saving()" (click)="delete()"><i class="pi pi-trash"></i> Eliminar</button>
+  </div>
+</p-dialog>

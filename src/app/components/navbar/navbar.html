@@ -35,7 +35,7 @@
     <ul class="nav-list">
 
       @for (
-        item of items;
+        item of items();
         track item.routerLink
       ) {
 
@@ -83,7 +83,7 @@
     </ul>
 
     <button type="button" class="mobile-more-button" aria-label="Más secciones" (click)="mobileMenu.toggle($event)"><span class="nav-icon"><i class="pi pi-bars"></i></span><span class="nav-label">Más</span></button>
-    <p-menu #mobileMenu [model]="mobileMoreItems" [popup]="true" appendTo="body" styleClass="mobile-dock-menu" />
+    <p-menu #mobileMenu [model]="mobileMoreItems()" [popup]="true" appendTo="body" styleClass="mobile-dock-menu" />
 
   </nav>
 

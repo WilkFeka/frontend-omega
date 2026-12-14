@@ -1,11 +1,42 @@
-import { Service, inject } from '@angular/core';
+import { Service, inject, signal } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
-import { Observable, switchMap } from 'rxjs';
+import { Observable, switchMap, tap } from 'rxjs';
+
+export type SectionKey =
+  | 'inicio'
+  | 'empleados'
+  | 'sueldos'
+  | 'prestamos'
+  | 'reintegro_iva'
+  | 'gastos'
+  | 'usuarios'
+  | 'configuracion'
+  | 'portal';
+
+export interface SessionPermissions {
+  administrador: boolean;
+  secciones: SectionKey[];
+  empleado: { id: number; nombre: string; apellido: string; estado: string } | null;
+}
+
+// Ruta de cada sección, en el orden en que se elige la pantalla inicial.
+export const SECTION_ROUTES: Record<SectionKey, string> = {
+  inicio: '/home',
+  empleados: '/empleados',
+  sueldos: '/sueldos',
+  prestamos: '/prestamos',
+  reintegro_iva: '/reintegro-iva',
+  gastos: '/gastos',
+  usuarios: '/usuarios',
+  configuracion: '/configuracion',
+  portal: '/portal'
+};
 
 export interface LoginResponse {
   id: number;
   username: string;
   email: string;
+  permisos: SessionPermissions;
 }
 
 export interface User {
@@ -19,6 +50,7 @@ export interface User {
 export interface MeResponse {
   authenticated: boolean;
   user: User;
+  permisos: SessionPermissions;
 }
 
 export interface LogoutResponse {
@@ -29,6 +61,24 @@ export interface LogoutResponse {
 export class Auth {
 
   private readonly http = inject(HttpClient);
+
+  // Permisos de la sesión actual: los completa el login y cada consulta a /me.
+  readonly permissions = signal<SessionPermissions | null>(null);
+
+
+  can(section: SectionKey): boolean {
+    return this.permissions()?.secciones.includes(section) ?? false;
+  }
+
+
+  // Primera pantalla a la que puede entrar el usuario.
+  defaultRoute(permissions = this.permissions()): string {
+    const allowed = (Object.keys(SECTION_ROUTES) as SectionKey[])
+      .filter(section => section !== 'configuracion')
+      .find(section => permissions?.secciones.includes(section));
+
+    return allowed ? SECTION_ROUTES[allowed] : '/sin-acceso';
+  }
 
   login(
     username: string,
@@ -49,7 +99,8 @@ export class Auth {
             withCredentials: true
           }
         )
-      )
+      ),
+      tap(response => this.permissions.set(response.permisos))
     );
   }
 
@@ -60,6 +111,8 @@ export class Auth {
       {
         withCredentials: true
       }
+    ).pipe(
+      tap(() => this.permissions.set(null))
     );
   }
 
@@ -69,6 +122,8 @@ export class Auth {
       {
         withCredentials: true
       }
+    ).pipe(
+      tap(response => this.permissions.set(response.authenticated ? response.permisos : null))
     );
   }
 
