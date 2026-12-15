@@ -1,0 +1,49 @@
+<div class="chart" (mouseleave)="hovered.set(null)">
+  <svg
+    [attr.viewBox]="'0 0 ' + width + ' ' + height"
+    role="img"
+    [attr.aria-label]="'Evolución de ' + rubro() + ' por período'"
+  >
+    @for (tick of ticks(); track $index) {
+      <line class="grid" [attr.x1]="pad.left" [attr.x2]="width - pad.right" [attr.y1]="tick.y" [attr.y2]="tick.y" />
+      <text class="axis-label" [attr.x]="pad.left - 8" [attr.y]="tick.y + 3.5" text-anchor="end">{{ tick.label }}</text>
+    }
+
+    <line class="baseline" [attr.x1]="pad.left" [attr.x2]="width - pad.right" [attr.y1]="baseline" [attr.y2]="baseline" />
+
+    @for (bar of bars(); track bar.point.periodo) {
+      <g
+        class="bar"
+        [class.active]="hovered()?.index === bar.index"
+        [class.muted]="hovered() && hovered()?.index !== bar.index"
+        [class.highlight]="highlight() === bar.point.periodo"
+        tabindex="0"
+        role="button"
+        [attr.aria-label]="ariaLabel(bar)"
+        (mouseenter)="hovered.set(bar)"
+        (focus)="hovered.set(bar)"
+        (blur)="hovered.set(null)"
+        (click)="selectPeriod.emit(bar.point.periodo)"
+        (keydown.enter)="selectPeriod.emit(bar.point.periodo)"
+        (keydown.space)="$event.preventDefault(); selectPeriod.emit(bar.point.periodo)"
+      >
+        <rect class="hit" [attr.x]="bar.slotX" [attr.y]="pad.top" [attr.width]="slotWidth()" [attr.height]="baseline - pad.top" />
+        @if (bar.path) {
+          <path class="column" [attr.d]="bar.path" />
+        }
+        @if (bar.showLabel) {
+          <text class="axis-label" [class.current]="highlight() === bar.point.periodo" [attr.x]="bar.slotX + slotWidth() / 2" [attr.y]="height - 9" text-anchor="middle">
+            {{ bar.label }}
+          </text>
+        }
+      </g>
+    }
+  </svg>
+
+  @if (hovered(); as bar) {
+    <div class="tooltip" [style.left]="tooltipStyle()?.left" [style.top]="tooltipStyle()?.top" [style.transform]="tooltipStyle()?.transform">
+      <strong>{{ formatAmount(bar.point.valor) }}</strong>
+      <span>{{ bar.label }} · clic para ver movimientos</span>
+    </div>
+  }
+</div>

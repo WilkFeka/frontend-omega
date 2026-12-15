@@ -23,6 +23,7 @@ export interface Expense {
   attachments?: ExpenseAttachment[];
   include_in_home_cash: boolean;
   cash_group: { id: number; nombre: string } | null;
+  employee: { id: number; nombre: string } | null;
 }
 export interface ExpenseRequest {
   period: string;
@@ -35,6 +36,7 @@ export interface ExpenseRequest {
   paid_at?: string | null;
   include_in_home_cash?: boolean;
   cash_group_id?: number | null;
+  employee_id?: number | null;
 }
 export interface ExpenseListResponse {
   period: string;

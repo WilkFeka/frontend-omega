@@ -8,6 +8,7 @@ import { firstValueFrom } from 'rxjs';
 import { InputText } from 'primeng/inputtext';
 import { ButtonDirective } from 'primeng/button';
 import { DatePicker } from 'primeng/datepicker';
+import { DialogModule } from 'primeng/dialog';
 import { Select } from 'primeng/select';
 import { MessageService } from 'primeng/api';
 import { TableModule } from 'primeng/table';
@@ -16,7 +17,7 @@ import { Tooltip } from 'primeng/tooltip';
 
 import { Api } from '../../services/api';
 
-import { SalaryMonthRow } from '../../models/salary.model';
+import { SalaryMonthRow, SalaryPeriodStatus } from '../../models/salary.model';
 
 @Component({
   selector: 'app-sueldos',
@@ -24,6 +25,7 @@ import { SalaryMonthRow } from '../../models/salary.model';
     FormsModule,
     ButtonDirective,
     DatePicker,
+    DialogModule,
     InputText,
     Select,
     TableModule,
@@ -32,7 +34,7 @@ import { SalaryMonthRow } from '../../models/salary.model';
   ],
   providers: [MessageService],
   templateUrl: './sueldos.html',
-  styleUrl: './sueldos.scss',
+  styleUrls: ['./sueldos.scss', './sueldos-periodo.scss'],
 })
 export class Sueldos implements OnInit {
   private readonly api = inject(Api);
@@ -41,6 +43,12 @@ export class Sueldos implements OnInit {
   private readonly messageService = inject(MessageService);
 
   readonly rows = signal<SalaryMonthRow[]>([]);
+  readonly periodStatus = signal<SalaryPeriodStatus | null>(null);
+  readonly periodDialogVisible = signal(false);
+  readonly exportDialogVisible = signal(false);
+  readonly exportFormat = signal<'pdf' | 'xlsx'>('pdf');
+  readonly exporting = signal(false);
+  readonly updatingPeriod = signal(false);
   readonly loading = signal(false);
   readonly search = signal('');
   readonly gremioFilter = signal('TODOS');
@@ -236,6 +244,7 @@ export class Sueldos implements OnInit {
       const response = await firstValueFrom(this.api.getSalaries(this.periodo()));
 
       this.rows.set(response.employees);
+      this.periodStatus.set(response.estado_periodo);
     } catch (error) {
       this.showError(this.getApiError(error));
     } finally {
@@ -283,6 +292,79 @@ export class Sueldos implements OnInit {
     this.receiptFilter.set('TODOS');
   }
 
+  // *====================== CU-002-010 EXPORTAR ======================*
+
+  openExport(): void {
+    this.exportFormat.set('pdf');
+    this.exportDialogVisible.set(true);
+  }
+
+  /** Exporta el resumen con el período y los mismos filtros que se ven en pantalla. */
+  async exportSummary(): Promise<void> {
+    const formato = this.exportFormat();
+    this.exporting.set(true);
+
+    try {
+      const blob = await firstValueFrom(
+        this.api.exportSalaries({
+          periodo: this.periodo(),
+          formato,
+          busqueda: this.search().trim(),
+          gremio: this.gremioFilter(),
+          grupo: this.groupFilter(),
+          estado: this.statusFilter(),
+          transferencia: this.transferFilter(),
+          efectivo: this.cashFilter(),
+          recibo: this.receiptFilter(),
+        }),
+      );
+
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `liquidaciones-${this.periodo()}.${formato}`;
+      link.click();
+      URL.revokeObjectURL(url);
+
+      this.exportDialogVisible.set(false);
+      this.showSuccess(`Resumen ${formato.toUpperCase()} generado.`);
+    } catch (error) {
+      this.showError(await this.getBlobError(error));
+    } finally {
+      this.exporting.set(false);
+    }
+  }
+
+  // *====================== PERÍODO (CU-002-009, paso 5) ======================*
+
+  async togglePeriodClosed(): Promise<void> {
+    const cerrado = !this.periodStatus()?.cerrado;
+    this.updatingPeriod.set(true);
+
+    try {
+      const status = await firstValueFrom(this.api.setSalaryPeriodClosed(this.periodo(), cerrado));
+      this.periodStatus.set(status);
+      this.periodDialogVisible.set(false);
+      this.showSuccess(
+        cerrado ? `${this.periodLabel()} quedó cerrado.` : `${this.periodLabel()} se reabrió.`,
+      );
+    } catch (error) {
+      this.showError(this.getApiError(error));
+    } finally {
+      this.updatingPeriod.set(false);
+    }
+  }
+
+  formatDateTime(value: string | null | undefined): string {
+    if (!value) {
+      return '';
+    }
+
+    return new Intl.DateTimeFormat('es-AR', { dateStyle: 'short', timeStyle: 'short' }).format(
+      new Date(value),
+    );
+  }
+
   openEmployee(employeeId: number): void {
     void this.router.navigate(['/sueldos', employeeId], {
       queryParams: {
@@ -319,6 +401,27 @@ export class Sueldos implements OnInit {
     }
 
     return hasSalary && value === (filter === 'SI');
+  }
+
+  private showSuccess(message: string): void {
+    this.messageService.add({
+      severity: 'success',
+      summary: 'Correcto',
+      detail: message,
+      life: 3000,
+    });
+  }
+
+  private async getBlobError(error: unknown): Promise<string> {
+    if (error instanceof HttpErrorResponse && error.error instanceof Blob) {
+      try {
+        return JSON.parse(await error.error.text()).detail ?? 'No se pudo generar el archivo.';
+      } catch {
+        return 'No se pudo generar el archivo.';
+      }
+    }
+
+    return this.getApiError(error);
   }
 
   private showError(message: string): void {

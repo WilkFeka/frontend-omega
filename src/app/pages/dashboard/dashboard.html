@@ -1,0 +1,457 @@
+<p-toast position="bottom-right" [life]="3000" />
+
+<section class="dashboard-page">
+  <header class="page-header">
+    <div>
+      <span class="page-eyebrow">Análisis</span>
+      <h1>Dashboard histórico</h1>
+      <p>
+        Evolución de sueldos, reintegros, préstamos y gastos@if (periodRange()) {
+          de <strong>{{ periodRange() }}</strong>
+        }
+      </p>
+    </div>
+
+    <button pButton type="button" class="primary-button" [disabled]="!hasAnyData()" (click)="openExport()">
+      <i class="pi pi-download"></i>
+      Exportar informe
+    </button>
+  </header>
+
+  <!-- ====================== FILTROS (CU-003-006) ====================== -->
+
+  <section class="filters-card">
+    <div class="filters-row">
+      <p-select
+        aria-label="Filtrar por empleado"
+        placeholder="Todos los empleados"
+        [options]="employeeOptions()"
+        optionLabel="label"
+        optionValue="value"
+        [filter]="true"
+        filterBy="label"
+        [showClear]="true"
+        [ngModel]="employeeFilter()"
+        (ngModelChange)="setFilter('empleado', $event)"
+        appendTo="body"
+      />
+      <p-select
+        aria-label="Filtrar por grupo"
+        placeholder="Todos los grupos"
+        [options]="groupOptions()"
+        optionLabel="label"
+        optionValue="value"
+        [showClear]="true"
+        [ngModel]="groupFilter()"
+        (ngModelChange)="setFilter('grupo', $event)"
+        appendTo="body"
+      />
+      <p-select
+        aria-label="Filtrar por cargo"
+        placeholder="Todos los cargos"
+        [options]="positionOptions()"
+        optionLabel="label"
+        optionValue="value"
+        [showClear]="true"
+        [ngModel]="positionFilter()"
+        (ngModelChange)="setFilter('cargo', $event)"
+        appendTo="body"
+      />
+      <p-datepicker
+        view="month"
+        dateFormat="mm/yy"
+        placeholder="Desde"
+        ariaLabel="Desde el período"
+        [showIcon]="true"
+        [showClear]="true"
+        [readonlyInput]="true"
+        [maxDate]="toDate()"
+        [ngModel]="fromDate()"
+        (ngModelChange)="setRange('from', $event)"
+        appendTo="body"
+      />
+      <p-datepicker
+        view="month"
+        dateFormat="mm/yy"
+        placeholder="Hasta"
+        ariaLabel="Hasta el período"
+        [showIcon]="true"
+        [showClear]="true"
+        [readonlyInput]="true"
+        [minDate]="fromDate()"
+        [ngModel]="toDate()"
+        (ngModelChange)="setRange('to', $event)"
+        appendTo="body"
+      />
+      <button type="button" class="outline-button" [disabled]="!hasFilters()" (click)="clearFilters()">
+        <i class="pi pi-filter-slash"></i>
+        Limpiar filtros
+      </button>
+    </div>
+
+    @if (activeFilters().length) {
+      <div class="active-filters">
+        <span>Filtros activos:</span>
+        @for (label of activeFilters(); track label) {
+          <span class="filter-chip">{{ label }}</span>
+        }
+        @if (filters().empleado || filters().grupo || filters().cargo) {
+          <small>Se consideran solo los registros vinculados a esos empleados.</small>
+        }
+      </div>
+    }
+  </section>
+
+  @if (loadError()) {
+    <div class="notice error">
+      <i class="pi pi-exclamation-circle"></i>
+      <span>{{ loadError() }}</span>
+      <button type="button" class="outline-button" (click)="load()">Reintentar</button>
+    </div>
+  } @else if (loading() && !data()) {
+    <div class="notice"><i class="pi pi-spinner pi-spin"></i> Cargando información histórica...</div>
+  } @else if (data()?.sin_coincidencias) {
+    <div class="notice">
+      <i class="pi pi-info-circle"></i>
+      <span>Ningún empleado cumple los criterios seleccionados. Modificá o limpiá los filtros.</span>
+      <button type="button" class="outline-button" (click)="clearFilters()">Limpiar filtros</button>
+    </div>
+  } @else if (data() && !hasAnyData()) {
+    <div class="notice">
+      <i class="pi pi-chart-bar"></i>
+      <span>No hay información histórica para mostrar con los criterios activos.</span>
+    </div>
+  } @else if (data()) {
+    <!-- ====================== KPI (CU-003-005) ====================== -->
+
+    <section class="kpi-grid" [class.refreshing]="loading()">
+      @for (rubro of rubros(); track rubro.clave) {
+        <button
+          type="button"
+          class="kpi-card"
+          [disabled]="!variation(rubro)"
+          [attr.aria-label]="'Ver desglose de la variación de ' + rubro.nombre"
+          (click)="openBreakdown(rubro)"
+        >
+          <span class="kpi-icon"><i [class]="icon(rubro)"></i></span>
+          <span class="kpi-body">
+            <span class="kpi-title">{{ rubro.nombre }}</span>
+            @if (rubro.error) {
+              <small class="muted">No se pudo cargar</small>
+            } @else if (!rubro.con_datos) {
+              <strong class="muted">Sin datos</strong>
+              <small>para los filtros activos</small>
+            } @else {
+              <strong>{{ lastAmount(rubro) }}</strong>
+              @if (variation(rubro); as v) {
+                <span class="variation" [class]="'variation ' + trend(v)">
+                  <i [class]="trend(v) === 'up' ? 'pi pi-arrow-up-right' : trend(v) === 'down' ? 'pi pi-arrow-down-right' : 'pi pi-minus'"></i>
+                  {{ formatDifference(v.diferencia, currency(rubro)) }}
+                  <b>{{ formatPercent(v.porcentaje) }}</b>
+                </span>
+                <small>{{ formatPeriod(rubro.kpi!.periodo) }} vs {{ formatPeriod(rubro.kpi!.anterior) }} · ver desglose</small>
+              } @else {
+                <small>{{ formatPeriod(rubro.kpi?.periodo) }} · comparación no disponible</small>
+              }
+            }
+          </span>
+        </button>
+      }
+    </section>
+
+    <!-- ====================== GRÁFICOS (CU-003-001..004) ====================== -->
+
+    <section class="charts-grid" [class.refreshing]="loading()">
+      @for (rubro of rubros(); track rubro.clave) {
+        <article class="chart-card">
+          <header>
+            <div>
+              <h2><i [class]="icon(rubro)"></i> {{ rubro.nombre }}</h2>
+              @if (rubro.con_datos) {
+                <span>
+                  Total del rango: <strong>{{ formatAmount(rubro.total[currency(rubro)], currency(rubro)) }}</strong>
+                  · {{ currency(rubro) }}
+                </span>
+              }
+            </div>
+            <div class="chart-actions">
+              @if (rubro.monedas.length > 1) {
+                <div class="segmented" role="group" aria-label="Moneda">
+                  @for (moneda of rubro.monedas; track moneda) {
+                    <button type="button" [class.selected]="currency(rubro) === moneda" (click)="setCurrency(rubro, moneda)">
+                      {{ moneda }}
+                    </button>
+                  }
+                </div>
+              }
+              @if (rubro.con_datos) {
+                <button
+                  type="button"
+                  class="icon-button"
+                  [title]="tableView()[rubro.clave] ? 'Ver gráfico' : 'Ver tabla'"
+                  [attr.aria-label]="tableView()[rubro.clave] ? 'Ver gráfico' : 'Ver tabla'"
+                  (click)="toggleTable(rubro)"
+                >
+                  <i [class]="tableView()[rubro.clave] ? 'pi pi-chart-bar' : 'pi pi-table'"></i>
+                </button>
+              }
+            </div>
+          </header>
+
+          @if (rubro.error) {
+            <div class="chart-empty error">
+              <i class="pi pi-exclamation-circle"></i>
+              <span>{{ rubro.error }}</span>
+              <button type="button" class="outline-button" (click)="load()">Reintentar</button>
+            </div>
+          } @else if (!rubro.con_datos) {
+            <div class="chart-empty">
+              <i class="pi pi-inbox"></i>
+              <span>No hay datos de {{ rubro.nombre.toLowerCase() }} para los criterios activos.</span>
+            </div>
+          } @else if (tableView()[rubro.clave]) {
+            <div class="chart-table">
+              <table>
+                <thead>
+                  <tr><th>Período</th><th>Importe ({{ currency(rubro) }})</th><th></th></tr>
+                </thead>
+                <tbody>
+                  @for (point of rubro.serie; track point.periodo) {
+                    <tr>
+                      <td>{{ formatPeriod(point.periodo) }}</td>
+                      <td>{{ formatAmount(point.importes[currency(rubro)], currency(rubro)) }}</td>
+                      <td>
+                        <button type="button" class="link-button" (click)="openMovements(rubro.clave, point.periodo)">
+                          Ver movimientos
+                        </button>
+                      </td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          } @else {
+            <app-history-chart
+              [points]="points(rubro)"
+              [moneda]="currency(rubro)"
+              [rubro]="rubro.nombre"
+              [highlight]="rubro.kpi?.periodo ?? null"
+              (selectPeriod)="openMovements(rubro.clave, $event)"
+            />
+          }
+        </article>
+      }
+    </section>
+  }
+</section>
+
+<!-- ====================== DESGLOSE (CU-003-005-001) ====================== -->
+
+<p-dialog
+  [visible]="breakdownVisible()"
+  (visibleChange)="breakdownVisible.set($event)"
+  [header]="breakdown() ? 'Desglose de ' + breakdown()!.nombre.toLowerCase() : 'Desglose de la variación'"
+  [modal]="true"
+  [draggable]="false"
+  [resizable]="false"
+  [style]="{ width: 'min(760px, calc(100vw - 24px))' }"
+>
+  @if (breakdownLoading()) {
+    <div class="dialog-state"><i class="pi pi-spinner pi-spin"></i> Calculando el desglose...</div>
+  } @else if (breakdownError()) {
+    <div class="dialog-state error">
+      <i class="pi pi-exclamation-circle"></i> {{ breakdownError() }}
+      <button type="button" class="outline-button" (click)="loadBreakdown()">Reintentar</button>
+    </div>
+  } @else if (breakdown(); as detail) {
+    <p class="dialog-copy">
+      Diferencia de cada {{ detail.componente.toLowerCase() }} entre
+      <strong>{{ formatPeriod(detail.periodo) }}</strong> y <strong>{{ formatPeriod(detail.anterior) }}</strong>.
+      La suma de las diferencias es igual a la variación total.
+    </p>
+
+    @if (!breakdownRows().length) {
+      <div class="dialog-state">No hay información disponible para mostrar el detalle.</div>
+    } @else {
+      <div class="detail-table">
+        <table>
+          <thead>
+            <tr>
+              <th>{{ detail.componente }}</th>
+              <th class="amount">{{ formatPeriod(detail.anterior) }}</th>
+              <th class="amount">{{ formatPeriod(detail.periodo) }}</th>
+              <th class="amount">Diferencia</th>
+              <th class="contribution-head">Aporte</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (row of breakdownRows(); track row.descripcion) {
+              <tr>
+                <td>{{ row.descripcion }}</td>
+                <td class="amount">{{ formatAmount(row.variation.anterior, breakdownCurrency()) }}</td>
+                <td class="amount">{{ formatAmount(row.variation.actual, breakdownCurrency()) }}</td>
+                <td class="amount strong">
+                  <i [class]="trend(row.variation) === 'up' ? 'pi pi-arrow-up-right' : trend(row.variation) === 'down' ? 'pi pi-arrow-down-right' : 'pi pi-minus'"></i>
+                  {{ formatDifference(row.variation.diferencia, breakdownCurrency()) }}
+                </td>
+                <td class="contribution">
+                  <span [class]="'bar ' + trend(row.variation)" [style.width.%]="contributionWidth(row.variation)"></span>
+                </td>
+              </tr>
+            }
+          </tbody>
+          @if (detail.total[breakdownCurrency()]; as total) {
+            <tfoot>
+              <tr>
+                <td>Variación total</td>
+                <td class="amount">{{ formatAmount(total.anterior, breakdownCurrency()) }}</td>
+                <td class="amount">{{ formatAmount(total.actual, breakdownCurrency()) }}</td>
+                <td class="amount">{{ formatDifference(total.diferencia, breakdownCurrency()) }}</td>
+                <td>{{ formatPercent(total.porcentaje) }}</td>
+              </tr>
+            </tfoot>
+          }
+        </table>
+      </div>
+    }
+  }
+</p-dialog>
+
+<!-- ====================== MOVIMIENTOS (CU-003-007) ====================== -->
+
+<p-dialog
+  [visible]="movementsVisible()"
+  (visibleChange)="movementsVisible.set($event)"
+  [header]="movements() ? movements()!.nombre + ' · ' + formatPeriod(movements()!.periodo) : 'Movimientos'"
+  [modal]="true"
+  [draggable]="false"
+  [resizable]="false"
+  [style]="{ width: 'min(900px, calc(100vw - 24px))' }"
+>
+  @if (movementsLoading()) {
+    <div class="dialog-state"><i class="pi pi-spinner pi-spin"></i> Cargando movimientos...</div>
+  } @else if (movementsError()) {
+    <div class="dialog-state error">
+      <i class="pi pi-exclamation-circle"></i> {{ movementsError() }}
+      <button type="button" class="outline-button" (click)="loadMovements()">Reintentar</button>
+    </div>
+  } @else if (movements(); as detail) {
+    <div class="movements-summary">
+      <span>{{ detail.movimientos.length }} registro(s)</span>
+      @for (entry of totalEntries(detail.total); track entry.currency) {
+        <strong>Total: {{ formatAmount(entry.amount, entry.currency) }}</strong>
+      }
+      @if (activeFilters().length) {
+        <small>{{ activeFilters().join(' · ') }}</small>
+      }
+    </div>
+
+    @if (!detail.movimientos.length) {
+      <div class="dialog-state">No hay movimientos para el rubro, período y filtros seleccionados.</div>
+    } @else {
+      <div class="detail-table">
+        <table>
+          <thead>
+            <tr>
+              <th>Fecha</th>
+              <th>Persona</th>
+              <th>Concepto</th>
+              <th>Detalle</th>
+              <th class="amount">Importe</th>
+              <th class="center">Comprobantes</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (movement of detail.movimientos; track movement.id) {
+              <tr>
+                <td>{{ formatDate(movement.fecha) }}</td>
+                <td>{{ movement.persona || '—' }}</td>
+                <td>{{ movement.concepto }}</td>
+                <td class="muted">{{ movement.detalle }}</td>
+                <td class="amount strong">{{ formatAmount(movement.importe, movement.moneda) }}</td>
+                <td class="center">
+                  @if (movement.comprobantes.length) {
+                    <button type="button" class="receipt-button" (click)="receiptsFor.set(movement)">
+                      <i class="pi pi-paperclip"></i> {{ movement.comprobantes.length }}
+                    </button>
+                  } @else {
+                    <span class="muted">—</span>
+                  }
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    }
+  }
+</p-dialog>
+
+<!-- ====================== COMPROBANTES (CU-003-007-001) ====================== -->
+
+<p-dialog
+  [visible]="!!receiptsFor()"
+  (visibleChange)="!$event && receiptsFor.set(null)"
+  header="Comprobantes"
+  [modal]="true"
+  [draggable]="false"
+  [resizable]="false"
+  [style]="{ width: 'min(480px, calc(100vw - 24px))' }"
+>
+  @if (receiptsFor(); as movement) {
+    <p class="dialog-copy">{{ movement.concepto }} · {{ movement.persona || formatDate(movement.fecha) }}</p>
+    <div class="receipt-list">
+      @for (receipt of movement.comprobantes; track receipt.id) {
+        <a class="receipt-row" [href]="receiptUrl(movement, receipt.id)" target="_blank" rel="noopener">
+          <i [class]="receiptIcon(receipt.content_type)"></i>
+          <span>
+            <strong>{{ receipt.nombre }}</strong>
+            <small>{{ receipt.content_type || 'Archivo' }}</small>
+          </span>
+          <i class="pi pi-external-link"></i>
+        </a>
+      }
+    </div>
+  }
+</p-dialog>
+
+<!-- ====================== EXPORTAR (CU-003-008) ====================== -->
+
+<p-dialog
+  [visible]="exportVisible()"
+  (visibleChange)="exportVisible.set($event)"
+  header="Exportar informe"
+  [modal]="true"
+  [draggable]="false"
+  [resizable]="false"
+  [style]="{ width: 'min(460px, calc(100vw - 24px))' }"
+>
+  <p class="dialog-copy">
+    El informe incluye los totales por período, las variaciones y los filtros activos
+    @if (activeFilters().length) {
+      ({{ activeFilters().join('; ') }})
+    }
+    .
+  </p>
+
+  <div class="format-options">
+    <label class="format-option" [class.selected]="exportFormat() === 'pdf'">
+      <input type="radio" name="formato" [checked]="exportFormat() === 'pdf'" (change)="exportFormat.set('pdf')" />
+      <i class="pi pi-file-pdf"></i>
+      <span><strong>PDF</strong><small>Con gráficos, para compartir</small></span>
+    </label>
+    <label class="format-option" [class.selected]="exportFormat() === 'xlsx'">
+      <input type="radio" name="formato" [checked]="exportFormat() === 'xlsx'" (change)="exportFormat.set('xlsx')" />
+      <i class="pi pi-file-excel"></i>
+      <span><strong>XLSX</strong><small>Para trabajar en Excel</small></span>
+    </label>
+  </div>
+
+  <ng-template #footer>
+    <button type="button" class="outline-button" (click)="exportVisible.set(false)">Cancelar</button>
+    <button pButton type="button" class="primary-button" [disabled]="exporting()" (click)="exportReport()">
+      <i [class]="exporting() ? 'pi pi-spinner pi-spin' : 'pi pi-download'"></i>
+      {{ exporting() ? 'Generando...' : 'Descargar' }}
+    </button>
+  </ng-template>
+</p-dialog>

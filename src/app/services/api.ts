@@ -24,6 +24,7 @@ import {
   EmployeePositionListResponse,
   EmployeePositionRequest,
   EmployeeListResponse,
+  EmployeeOption,
   UpdateEmployeeRequest,
 } from '../models/employee.model';
 
@@ -43,7 +44,30 @@ import {
   UpdateSalaryRequest,
   SalaryGarnishment,
   SalaryGarnishmentRequest,
+  CreatedSalary,
+  SalaryDocument,
+  SalaryDocumentType,
+  SalaryExportFilters,
+  SalaryPeriodStatus,
 } from '../models/salary.model';
+import {
+  DashboardBreakdown,
+  DashboardFilters,
+  DashboardMovements,
+  DashboardOptions,
+  DashboardResponse,
+  DashboardRubroKey,
+} from '../models/dashboard.model';
+import {
+  SandboxBase,
+  SandboxComparison,
+  SandboxConfiguration,
+  SandboxExplanation,
+  SandboxProposal,
+  SandboxResults,
+  SandboxScenario,
+  SandboxScenarioSummary,
+} from '../models/sandbox.model';
 import {
   CreateInstallmentRequest,
   CreateLoanRequest,
@@ -348,6 +372,11 @@ export class Api {
     return this.http.get<EmployeeListResponse>('/api/empleados/', { withCredentials: true });
   }
 
+  /** Lista liviana para vincular gastos o beneficiarios de IVA a un empleado. */
+  getEmployeeOptions(): Observable<{ employees: EmployeeOption[] }> {
+    return this.http.get<{ employees: EmployeeOption[] }>('/api/empleados/opciones/', { withCredentials: true });
+  }
+
   getEmployee(employeeId: number): Observable<Employee> {
     return this.http.get<Employee>(`/api/empleados/${employeeId}/`, { withCredentials: true });
   }
@@ -490,6 +519,133 @@ export class Api {
     });
   }
 
+  // *====================== OMEGA SANDBOX (CU-004) ======================*
+
+  getSandboxBase(periodo: string): Observable<{ base: SandboxBase; token: string }> {
+    return this.http.get<{ base: SandboxBase; token: string }>('/api/sandbox/base/', {
+      params: { periodo },
+      withCredentials: true,
+    });
+  }
+
+  simulateSandbox(token: string, configuracion: SandboxConfiguration): Observable<SandboxResults> {
+    return this.http.post<SandboxResults>('/api/sandbox/simular/', { token, configuracion }, { withCredentials: true });
+  }
+
+  getSandboxAiStatus(): Observable<{ disponible: boolean; modelo: string }> {
+    return this.http.get<{ disponible: boolean; modelo: string }>('/api/sandbox/ia/estado/', { withCredentials: true });
+  }
+
+  proposeSandboxChanges(token: string, configuracion: SandboxConfiguration, instruccion: string): Observable<SandboxProposal> {
+    return this.http.post<SandboxProposal>(
+      '/api/sandbox/ia/proponer/',
+      { token, configuracion, instruccion },
+      { withCredentials: true },
+    );
+  }
+
+  explainSandbox(token: string, configuracion: SandboxConfiguration, compararCon: number[] = []): Observable<SandboxExplanation> {
+    return this.http.post<SandboxExplanation>(
+      '/api/sandbox/ia/explicar/',
+      { token, configuracion, comparar_con: compararCon },
+      { withCredentials: true },
+    );
+  }
+
+  compareSandbox(
+    token: string,
+    configuracion: SandboxConfiguration,
+    escenarios: number[],
+    excluirId: number | null,
+  ): Observable<SandboxComparison> {
+    return this.http.post<SandboxComparison>(
+      '/api/sandbox/comparar/',
+      { token, configuracion, escenarios, excluir_id: excluirId },
+      { withCredentials: true },
+    );
+  }
+
+  getSandboxScenarios(periodo?: string): Observable<{ escenarios: SandboxScenarioSummary[] }> {
+    return this.http.get<{ escenarios: SandboxScenarioSummary[] }>('/api/sandbox/escenarios/', {
+      params: periodo ? { periodo } : {},
+      withCredentials: true,
+    });
+  }
+
+  getSandboxScenario(id: number): Observable<SandboxScenario> {
+    return this.http.get<SandboxScenario>(`/api/sandbox/escenarios/${id}/`, { withCredentials: true });
+  }
+
+  saveSandboxScenario(data: Record<string, unknown>, id: number | null): Observable<SandboxScenario> {
+    return id
+      ? this.http.put<SandboxScenario>(`/api/sandbox/escenarios/${id}/`, data, { withCredentials: true })
+      : this.http.post<SandboxScenario>('/api/sandbox/escenarios/', data, { withCredentials: true });
+  }
+
+  deleteSandboxScenario(id: number): Observable<void> {
+    return this.http.delete<void>(`/api/sandbox/escenarios/${id}/`, { withCredentials: true });
+  }
+
+  // *====================== DASHBOARD HISTÓRICO (CU-003) ======================*
+
+  private dashboardParams(filters: DashboardFilters, extra: Record<string, string> = {}) {
+    const params: Record<string, string> = { ...extra };
+
+    Object.entries(filters).forEach(([key, value]) => {
+      if (value !== null && value !== undefined && value !== '') {
+        params[key] = String(value);
+      }
+    });
+
+    return params;
+  }
+
+  getDashboard(filters: DashboardFilters): Observable<DashboardResponse> {
+    return this.http.get<DashboardResponse>('/api/dashboard/', {
+      params: this.dashboardParams(filters),
+      withCredentials: true,
+    });
+  }
+
+  getDashboardOptions(): Observable<DashboardOptions> {
+    return this.http.get<DashboardOptions>('/api/dashboard/opciones/', { withCredentials: true });
+  }
+
+  getDashboardBreakdown(
+    filters: DashboardFilters,
+    rubro: DashboardRubroKey,
+    periodo: string,
+    anterior: string,
+  ): Observable<DashboardBreakdown> {
+    return this.http.get<DashboardBreakdown>('/api/dashboard/desglose/', {
+      params: this.dashboardParams(filters, { rubro, periodo, anterior }),
+      withCredentials: true,
+    });
+  }
+
+  getDashboardMovements(
+    filters: DashboardFilters,
+    rubro: DashboardRubroKey,
+    periodo: string,
+  ): Observable<DashboardMovements> {
+    return this.http.get<DashboardMovements>('/api/dashboard/movimientos/', {
+      params: this.dashboardParams(filters, { rubro, periodo }),
+      withCredentials: true,
+    });
+  }
+
+  dashboardReceiptUrl(rubro: DashboardRubroKey, receiptId: number): string {
+    return `/api/dashboard/comprobantes/${rubro}/${receiptId}/`;
+  }
+
+  exportDashboard(filters: DashboardFilters, formato: 'pdf' | 'xlsx'): Observable<Blob> {
+    return this.http.get('/api/dashboard/exportar/', {
+      params: this.dashboardParams(filters, { formato }),
+      responseType: 'blob',
+      withCredentials: true,
+    });
+  }
+
   // *====================== SALARIES ======================*
 
   getSalaries(periodo: string): Observable<SalaryMonthResponse> {
@@ -510,8 +666,73 @@ export class Api {
     });
   }
 
-  createSalary(data: CreateSalaryRequest): Observable<Salary> {
-    return this.http.post<Salary>('/api/salarios/', data, { withCredentials: true });
+  /**
+   * CU-002: registra la liquidación con sus conceptos y documentos en una sola
+   * operación. Los datos viajan como JSON dentro del multipart.
+   */
+  createSalary(
+    data: CreateSalaryRequest,
+    comprobante: File | null = null,
+    archivos: File[] = [],
+  ): Observable<CreatedSalary> {
+    const body = new FormData();
+    body.append('datos', JSON.stringify(data));
+
+    if (comprobante) {
+      body.append('comprobante', comprobante);
+    }
+
+    archivos.forEach((archivo) => body.append('archivos', archivo));
+
+    return this.http.post<CreatedSalary>('/api/salarios/', body, { withCredentials: true });
+  }
+
+  uploadSalaryDocuments(
+    salaryId: number,
+    tipo: SalaryDocumentType,
+    archivos: File[],
+  ): Observable<SalaryDocument[]> {
+    const body = new FormData();
+    body.append('tipo', tipo);
+    archivos.forEach((archivo) => body.append('archivos', archivo));
+
+    return this.http.post<SalaryDocument[]>(`/api/salarios/${salaryId}/documentos/`, body, {
+      withCredentials: true,
+    });
+  }
+
+  salaryDocumentUrl(salaryId: number, documentId: number): string {
+    return `/api/salarios/${salaryId}/documentos/${documentId}/`;
+  }
+
+  deleteSalaryDocument(salaryId: number, documentId: number): Observable<void> {
+    return this.http.delete<void>(`/api/salarios/${salaryId}/documentos/${documentId}/`, {
+      withCredentials: true,
+    });
+  }
+
+  setSalaryPeriodClosed(periodo: string, cerrado: boolean): Observable<SalaryPeriodStatus> {
+    return this.http.post<SalaryPeriodStatus>(
+      `/api/salarios/periodos/${periodo}/`,
+      { cerrado },
+      { withCredentials: true },
+    );
+  }
+
+  exportSalaries(filters: SalaryExportFilters): Observable<Blob> {
+    const params: Record<string, string> = {};
+
+    Object.entries(filters).forEach(([key, value]) => {
+      if (value !== null && value !== undefined && value !== '' && value !== 'TODOS') {
+        params[key] = String(value);
+      }
+    });
+
+    return this.http.get('/api/salarios/exportar/', {
+      params,
+      responseType: 'blob',
+      withCredentials: true,
+    });
   }
 
   updateSalary(salaryId: number, data: UpdateSalaryRequest): Observable<Salary> {

@@ -12,6 +12,7 @@ import { Select } from 'primeng/select';
 import { TableModule } from 'primeng/table';
 import { Toast } from 'primeng/toast';
 
+import { EmployeeOption } from '../../models/employee.model';
 import { VatBeneficiary, VatDeliveryMethod } from '../../models/vat-refund.model';
 import { Api } from '../../services/api';
 
@@ -20,7 +21,7 @@ import { Api } from '../../services/api';
   imports: [FormsModule, ButtonDirective, DatePicker, Dialog, InputText, Select, TableModule, Toast],
   providers: [MessageService],
   templateUrl: './reintegro-iva.html',
-  styleUrl: './reintegro-iva.scss'
+  styleUrls: ['./reintegro-iva.scss', '../../components/employee-link/employee-link.scss']
 })
 export class ReintegroIva implements OnInit {
   private readonly api = inject(Api);
@@ -40,7 +41,11 @@ export class ReintegroIva implements OnInit {
   readonly confirmVisible = signal(false);
   readonly editing = signal<VatBeneficiary | null>(null);
   readonly toDelete = signal<VatBeneficiary | null>(null);
-  form: { nombre: string; apellido: string; delivery_method: VatDeliveryMethod } = { nombre: '', apellido: '', delivery_method: 'TRANSFERENCIA' };
+  form: { nombre: string; apellido: string; delivery_method: VatDeliveryMethod; employee_id: number | null } = this.emptyForm();
+  readonly employees = signal<EmployeeOption[]>([]);
+  readonly employeeOptions = computed(() =>
+    this.employees().map(item => ({ label: item.activo ? item.nombre : `${item.nombre} (baja)`, value: item.id }))
+  );
   readonly deliveryOptions = [
     { label: 'Transferencia', value: 'TRANSFERENCIA' },
     { label: 'Efectivo', value: 'EFECTIVO' }
@@ -51,7 +56,29 @@ export class ReintegroIva implements OnInit {
     return this.rows().filter(item => !term || `${item.apellido} ${item.nombre}`.toLocaleLowerCase('es').includes(term));
   });
 
-  ngOnInit(): void { void this.load(); }
+  ngOnInit(): void { void Promise.all([this.load(), this.loadEmployees()]); }
+
+  async loadEmployees(): Promise<void> {
+    try {
+      this.employees.set((await firstValueFrom(this.api.getEmployeeOptions())).employees);
+    } catch {
+      // El vínculo con un empleado es opcional: sin lista, el campo queda vacío.
+    }
+  }
+
+  /** Al vincular un empleado en un alta vacía, se proponen su nombre y apellido. */
+  onEmployeeChange(employeeId: number | null): void {
+    this.form.employee_id = employeeId;
+    const employee = this.employees().find(item => item.id === employeeId);
+    if (!employee || this.form.nombre.trim() || this.form.apellido.trim()) return;
+    const [apellido, nombre] = employee.nombre.split(', ');
+    this.form.apellido = apellido ?? '';
+    this.form.nombre = nombre ?? '';
+  }
+
+  private emptyForm() {
+    return { nombre: '', apellido: '', delivery_method: 'TRANSFERENCIA' as VatDeliveryMethod, employee_id: null as number | null };
+  }
 
   async load(): Promise<void> {
     this.loading.set(true);
@@ -76,8 +103,8 @@ export class ReintegroIva implements OnInit {
     this.changePeriod(new Date(value.getFullYear(), value.getMonth() + offset, 1));
   }
 
-  openCreate(): void { this.editing.set(null); this.form = { nombre: '', apellido: '', delivery_method: 'TRANSFERENCIA' }; this.dialogVisible.set(true); }
-  openEdit(item: VatBeneficiary, event: Event): void { event.stopPropagation(); this.editing.set(item); this.form = { nombre: item.nombre, apellido: item.apellido, delivery_method: item.delivery_method }; this.dialogVisible.set(true); }
+  openCreate(): void { this.editing.set(null); this.form = this.emptyForm(); this.dialogVisible.set(true); }
+  openEdit(item: VatBeneficiary, event: Event): void { event.stopPropagation(); this.editing.set(item); this.form = { nombre: item.nombre, apellido: item.apellido, delivery_method: item.delivery_method, employee_id: item.employee?.id ?? null }; this.dialogVisible.set(true); }
 
   async save(): Promise<void> {
     if (!this.form.nombre.trim() || !this.form.apellido.trim() || !this.form.delivery_method) { this.showError('Completá el nombre, el apellido y el medio de entrega.'); return; }

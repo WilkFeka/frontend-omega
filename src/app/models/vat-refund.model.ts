@@ -5,6 +5,7 @@ export interface VatBeneficiary {
   nombre: string;
   apellido: string;
   delivery_method: VatDeliveryMethod;
+  employee?: { id: number; nombre: string } | null;
   period?: string;
   total?: string;
   detail_count?: number;
@@ -42,6 +43,7 @@ export interface VatBeneficiaryRequest {
   nombre: string;
   apellido: string;
   delivery_method: VatDeliveryMethod;
+  employee_id?: number | null;
 }
 export interface VatRefundDetailRequest {
   period: string;

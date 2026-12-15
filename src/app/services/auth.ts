@@ -4,6 +4,8 @@ import { Observable, switchMap, tap } from 'rxjs';
 
 export type SectionKey =
   | 'inicio'
+  | 'dashboard'
+  | 'sandbox'
   | 'empleados'
   | 'sueldos'
   | 'prestamos'
@@ -22,6 +24,8 @@ export interface SessionPermissions {
 // Ruta de cada sección, en el orden en que se elige la pantalla inicial.
 export const SECTION_ROUTES: Record<SectionKey, string> = {
   inicio: '/home',
+  dashboard: '/dashboard',
+  sandbox: '/sandbox',
   empleados: '/empleados',
   sueldos: '/sueldos',
   prestamos: '/prestamos',

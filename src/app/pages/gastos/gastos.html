@@ -374,6 +374,22 @@
       ><input pInputText name="description" [(ngModel)]="form.description" />
     </div>
     <div class="field full">
+      <label>Empleado vinculado</label
+      ><p-select
+        name="employee_id"
+        [options]="employeeOptions()"
+        optionLabel="label"
+        optionValue="value"
+        [(ngModel)]="form.employee_id"
+        [filter]="true"
+        filterBy="label"
+        [showClear]="true"
+        appendTo="body"
+        placeholder="Sin empleado (gasto de la empresa)"
+      />
+      <small class="field-hint">Opcional. Permite filtrar este gasto por empleado, grupo o cargo en el dashboard.</small>
+    </div>
+    <div class="field full">
       <label>Tipo de pago *</label>
       <p-select
         name="payment_method"

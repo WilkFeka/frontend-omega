@@ -39,6 +39,36 @@
     </div>
   </header>
 
+  <!-- ====================== PERÍODO Y EXPORTACIÓN ====================== -->
+
+  <section class="period-bar" [class.closed]="periodStatus()?.cerrado">
+    <div class="period-state">
+      <i [class]="periodStatus()?.cerrado ? 'pi pi-lock' : 'pi pi-lock-open'"></i>
+      <div>
+        <strong>{{ periodStatus()?.cerrado ? 'Período cerrado' : 'Período abierto' }}</strong>
+        <span>
+          @if (periodStatus()?.cerrado) {
+            Cerrado{{ periodStatus()!.cerrado_por ? ' por ' + periodStatus()!.cerrado_por : '' }}
+            {{ formatDateTime(periodStatus()!.cerrado_at) }}. Las liquidaciones son de solo lectura.
+          } @else {
+            Se pueden registrar y modificar liquidaciones de {{ periodLabel() }}.
+          }
+        </span>
+      </div>
+    </div>
+
+    <div class="period-actions">
+      <button type="button" class="outline-button" (click)="periodDialogVisible.set(true)">
+        <i [class]="periodStatus()?.cerrado ? 'pi pi-lock-open' : 'pi pi-lock'"></i>
+        {{ periodStatus()?.cerrado ? 'Reabrir período' : 'Cerrar período' }}
+      </button>
+      <button pButton type="button" class="primary-button" (click)="openExport()">
+        <i class="pi pi-download"></i>
+        Exportar
+      </button>
+    </div>
+  </section>
+
   <!-- ====================== STATS ====================== -->
 
   <section class="stats-grid">
@@ -489,3 +519,101 @@
     </div>
   </section>
 </section>
+
+<p-dialog
+  [visible]="exportDialogVisible()"
+  (visibleChange)="exportDialogVisible.set($event)"
+  header="Exportar resumen"
+  [modal]="true"
+  [draggable]="false"
+  [resizable]="false"
+  [style]="{ width: 'min(460px, calc(100vw - 24px))' }"
+>
+  <p class="dialog-copy">
+    Se exportan las liquidaciones de <strong>{{ periodLabel() }}</strong> con los filtros aplicados
+    en el listado.
+  </p>
+
+  <div class="format-options">
+    <label class="format-option" [class.selected]="exportFormat() === 'pdf'">
+      <input
+        type="radio"
+        name="formato"
+        value="pdf"
+        [checked]="exportFormat() === 'pdf'"
+        (change)="exportFormat.set('pdf')"
+      />
+      <i class="pi pi-file-pdf"></i>
+      <span><strong>PDF</strong><small>Para imprimir o compartir</small></span>
+    </label>
+
+    <label class="format-option" [class.selected]="exportFormat() === 'xlsx'">
+      <input
+        type="radio"
+        name="formato"
+        value="xlsx"
+        [checked]="exportFormat() === 'xlsx'"
+        (change)="exportFormat.set('xlsx')"
+      />
+      <i class="pi pi-file-excel"></i>
+      <span><strong>XLSX</strong><small>Para trabajar en Excel</small></span>
+    </label>
+  </div>
+
+  <ng-template #footer>
+    <button type="button" class="outline-button" (click)="exportDialogVisible.set(false)">
+      Cancelar
+    </button>
+    <button
+      pButton
+      type="button"
+      class="primary-button"
+      [disabled]="exporting()"
+      (click)="exportSummary()"
+    >
+      <i [class]="exporting() ? 'pi pi-spinner pi-spin' : 'pi pi-download'"></i>
+      {{ exporting() ? 'Generando...' : 'Descargar' }}
+    </button>
+  </ng-template>
+</p-dialog>
+
+<p-dialog
+  [visible]="periodDialogVisible()"
+  (visibleChange)="periodDialogVisible.set($event)"
+  [header]="periodStatus()?.cerrado ? 'Reabrir período' : 'Cerrar período'"
+  [modal]="true"
+  [draggable]="false"
+  [resizable]="false"
+  [style]="{ width: 'min(460px, calc(100vw - 24px))' }"
+>
+  <div class="confirm-content">
+    <span class="confirm-icon" [class.open]="periodStatus()?.cerrado">
+      <i [class]="periodStatus()?.cerrado ? 'pi pi-lock-open' : 'pi pi-lock'"></i>
+    </span>
+    <p>
+      @if (periodStatus()?.cerrado) {
+        Vas a reabrir <strong>{{ periodLabel() }}</strong
+        >. Se van a poder volver a registrar y modificar liquidaciones de ese mes.
+      } @else {
+        Vas a cerrar <strong>{{ periodLabel() }}</strong
+        >. No se van a poder registrar liquidaciones nuevas ni modificar las existentes, sus
+        conceptos o sus documentos hasta reabrirlo.
+      }
+    </p>
+  </div>
+
+  <ng-template #footer>
+    <button type="button" class="outline-button" (click)="periodDialogVisible.set(false)">
+      Cancelar
+    </button>
+    <button
+      pButton
+      type="button"
+      class="primary-button"
+      [disabled]="updatingPeriod()"
+      (click)="togglePeriodClosed()"
+    >
+      {{ periodStatus()?.cerrado ? 'Reabrir' : 'Cerrar período' }}
+    </button>
+  </ng-template>
+</p-dialog>

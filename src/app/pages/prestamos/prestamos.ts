@@ -97,7 +97,8 @@ export class Prestamos implements OnInit {
   });
 
   readonly filteredKpis = computed<LoanKpis>(() => {
-    const loans = this.filteredLoans();
+    // Igual que el backend: los préstamos anulados no suman a los indicadores.
+    const loans = this.filteredLoans().filter(loan => loan.status !== 'ANULADO');
     return {
       total_lent: String(loans.reduce((total, loan) => total + Number(loan.total_amount), 0)),
       outstanding_balance: String(loans.reduce((total, loan) => total + Number(loan.balance), 0)),

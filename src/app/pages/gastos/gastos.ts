@@ -18,7 +18,7 @@ import {
   ExpensePaymentMethod,
   ExpenseRequest,
 } from '../../models/expense.model';
-import { EmployeeGroup } from '../../models/employee.model';
+import { EmployeeGroup, EmployeeOption } from '../../models/employee.model';
 import { Api } from '../../services/api';
 import { formatMoneyInput, normalizeMoneyInput } from '../../utils/money-input';
 
@@ -38,7 +38,7 @@ import { formatMoneyInput, normalizeMoneyInput } from '../../utils/money-input';
   ],
   providers: [MessageService],
   templateUrl: './gastos.html',
-  styleUrl: './gastos.scss',
+  styleUrls: ['./gastos.scss', '../../components/employee-link/employee-link.scss'],
 })
 export class Gastos implements OnInit {
   private readonly api = inject(Api);
@@ -68,6 +68,7 @@ export class Gastos implements OnInit {
   readonly selectedExpense = signal<Expense | null>(null);
   readonly uploading = signal(false);
   readonly groups = signal<EmployeeGroup[]>([]);
+  readonly employees = signal<EmployeeOption[]>([]);
   detailPaid = false;
   detailPaidAt: Date | null = null;
   form: {
@@ -78,6 +79,7 @@ export class Gastos implements OnInit {
     payment_method: ExpensePaymentMethod;
     include_in_home_cash: boolean;
     cash_group_id: number | null;
+    employee_id: number | null;
   } = this.emptyForm();
   readonly categoryOptions = [
     { label: 'Impuestos', value: 'IMPUESTOS' },
@@ -100,6 +102,12 @@ export class Gastos implements OnInit {
     { label: 'Sin grupo', value: null },
     ...this.groups().map((group) => ({ label: group.nombre, value: group.id })),
   ]);
+  readonly employeeOptions = computed(() =>
+    this.employees().map((item) => ({
+      label: item.activo ? item.nombre : `${item.nombre} (baja)`,
+      value: item.id,
+    })),
+  );
   readonly filteredRows = computed(() => {
     const term = this.search().trim().toLocaleLowerCase('es');
     return this.rows().filter(
@@ -137,7 +145,15 @@ export class Gastos implements OnInit {
       this.selectedCopyIds().length === this.previousRows().length,
   );
   ngOnInit(): void {
-    void Promise.all([this.load(), this.loadGroups()]);
+    void Promise.all([this.load(), this.loadGroups(), this.loadEmployees()]);
+  }
+  async loadEmployees(): Promise<void> {
+    try {
+      const response = await firstValueFrom(this.api.getEmployeeOptions());
+      this.employees.set(response.employees);
+    } catch {
+      // El vínculo con un empleado es opcional: sin lista, el campo queda vacío.
+    }
   }
   async loadGroups(): Promise<void> {
     try {
@@ -184,6 +200,7 @@ export class Gastos implements OnInit {
       payment_method: item.payment_method,
       include_in_home_cash: item.include_in_home_cash,
       cash_group_id: item.cash_group?.id ?? null,
+      employee_id: item.employee?.id ?? null,
     };
     this.dialogVisible.set(true);
   }
@@ -265,6 +282,7 @@ export class Gastos implements OnInit {
         this.form.payment_method === 'EFECTIVO' && this.form.include_in_home_cash
           ? this.form.cash_group_id
           : null,
+      employee_id: this.form.employee_id,
     };
     this.saving.set(true);
     try {
@@ -307,6 +325,7 @@ export class Gastos implements OnInit {
       paid_at: this.detailPaid && this.detailPaidAt ? this.toIsoDate(this.detailPaidAt) : null,
       include_in_home_cash: item.include_in_home_cash,
       cash_group_id: item.cash_group?.id ?? null,
+      employee_id: item.employee?.id ?? null,
     };
     this.saving.set(true);
     try {
@@ -427,6 +446,7 @@ export class Gastos implements OnInit {
       payment_method: 'TRANSFERENCIA' as ExpensePaymentMethod,
       include_in_home_cash: false,
       cash_group_id: null as number | null,
+      employee_id: null as number | null,
     };
   }
   private async refreshDetail(id: number): Promise<void> {
