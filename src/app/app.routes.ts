@@ -4,6 +4,8 @@ import { Home } from './pages/home/home';
 import { Usuarios } from './pages/usuarios/usuarios';
 import { Empleados } from './pages/empleados/empleados';
 import { Sueldos } from './pages/sueldos/sueldos';
+import { Dashboard } from './pages/dashboard/dashboard';
+import { Sandbox } from './pages/sandbox/sandbox';
 import { DetalleSueldo } from './pages/sueldos/detalle-sueldo/detalle-sueldo';
 import { Prestamos } from './pages/prestamos/prestamos';
 import { ReintegroIva } from './pages/reintegro-iva/reintegro-iva';
@@ -16,6 +18,8 @@ import { guestGuard } from './guards/auth-guard';
 
 export const routes: Routes = [
   {path: 'home', component: Home, canActivate: [authGuard], data: { seccion: 'inicio' } },
+  { path: 'dashboard', component: Dashboard, canActivate: [authGuard], data: { seccion: 'dashboard' } },
+  { path: 'sandbox', component: Sandbox, canActivate: [authGuard], data: { seccion: 'sandbox' } },
   { path: 'login', component: Login, canActivate: [guestGuard] },
   { path: 'usuarios', component: Usuarios, canActivate: [authGuard], data: { seccion: 'usuarios' } },
   { path: 'empleados', component: Empleados, canActivate: [authGuard], data: { seccion: 'empleados' } },

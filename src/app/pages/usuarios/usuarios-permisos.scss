@@ -1,4 +1,5 @@
 /* Pestañas, empleado vinculado y permisos del usuario */
+:host ::ng-deep .users-page > .p-tabs { max-width: 1500px; margin: 0 auto; }
 :host ::ng-deep .users-page > .p-tabs .p-tabpanels { padding: 20px 0 0; background: transparent; }
 :host ::ng-deep .users-page > .p-tabs .p-tablist-tab-list { background: transparent; }
 .permissions-block { display: flex; flex-direction: column; gap: 14px; margin-top: 22px; padding-top: 18px; border-top: 1px solid #e4e4e7; }

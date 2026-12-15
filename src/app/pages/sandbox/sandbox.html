@@ -1,0 +1,944 @@
+<p-toast position="bottom-right" [life]="4000" />
+
+<section class="sandbox-page">
+  <header class="page-header">
+    <div>
+      <span class="page-eyebrow">Simulación</span>
+      <h1>Omega Sandbox</h1>
+      <p>Evaluá cambios de sueldos y gastos sin modificar los registros reales.</p>
+    </div>
+    <div class="header-actions">
+      <button type="button" class="outline-button" (click)="openScenarios()">
+        <i class="pi pi-folder-open"></i> Escenarios guardados
+      </button>
+      @if (base()) {
+        <button pButton type="button" class="primary-button" (click)="newScenario()">
+          <i class="pi pi-plus"></i> Nuevo escenario
+        </button>
+      }
+    </div>
+  </header>
+
+  @if (aiAvailable() === false) {
+    <div class="ai-banner">
+      <i class="pi pi-info-circle"></i>
+      <span>La asistencia de IA no está disponible. Podés configurar y simular escenarios manualmente.</span>
+      <button type="button" class="link-button" (click)="checkAi()">Reintentar</button>
+    </div>
+  }
+
+  <!-- ====================== 1. SITUACIÓN DE BASE (CU-004-001) ====================== -->
+
+  @if (!base()) {
+    <section class="card step-card">
+      <div class="step-title">
+        <span class="step-number">1</span>
+        <div>
+          <h2>Situación de base</h2>
+          <span>Elegí el período de referencia. Se toma una copia de sus liquidaciones no anuladas y sus gastos.</span>
+        </div>
+      </div>
+
+      <div class="base-picker">
+        <p-datepicker
+          view="month"
+          dateFormat="mm/yy"
+          placeholder="Período"
+          ariaLabel="Período de referencia"
+          [showIcon]="true"
+          [readonlyInput]="true"
+          [ngModel]="periodDate()"
+          (ngModelChange)="periodDate.set($event); pendingBase.set(null)"
+          appendTo="body"
+        />
+        <button pButton type="button" class="primary-button" [disabled]="baseLoading()" (click)="loadBase()">
+          <i [class]="baseLoading() ? 'pi pi-spinner pi-spin' : 'pi pi-search'"></i> Obtener base
+        </button>
+      </div>
+
+      @if (baseError()) {
+        <div class="notice error">
+          <i class="pi pi-exclamation-circle"></i> {{ baseError() }}
+        </div>
+      }
+
+      @if (pendingBase(); as pending) {
+        <div class="base-summary">
+          <div class="summary-head">
+            <strong>Período {{ formatPeriod(pending.base.periodo) }}</strong>
+            <span>
+              {{ pending.base.elementos.length }} registros · obtenida el {{ formatDateTime(pending.base.obtenida_at) }}
+            </span>
+          </div>
+          <div class="summary-grid">
+            @for (entry of pending.base.totales | keyvalue; track entry.key) {
+              <div class="summary-cell"><span>Sueldos ({{ entry.key }})</span><strong>{{ formatAmount(entry.value.sueldos, entry.key) }}</strong></div>
+              <div class="summary-cell"><span>Gastos ({{ entry.key }})</span><strong>{{ formatAmount(entry.value.gastos, entry.key) }}</strong></div>
+              <div class="summary-cell total"><span>Total ({{ entry.key }})</span><strong>{{ formatAmount(entry.value.total, entry.key) }}</strong></div>
+            }
+          </div>
+          <div class="summary-people">
+            @for (element of pending.base.elementos; track element.clave) {
+              @if (element.tipo === 'sueldo') {
+                <span class="person-chip">{{ element.descripcion }}</span>
+              }
+            }
+          </div>
+          <div class="summary-actions">
+            <button type="button" class="outline-button" (click)="pendingBase.set(null)">Elegir otro período</button>
+            <button pButton type="button" class="primary-button" (click)="confirmBase()">
+              <i class="pi pi-check"></i> Usar como base
+            </button>
+          </div>
+        </div>
+      }
+    </section>
+  } @else {
+    <!-- Barra de la base confirmada -->
+    <section class="base-bar">
+      <div class="base-bar-info">
+        <i class="pi pi-database"></i>
+        <div>
+          <strong>
+            Base {{ formatPeriod(base()!.periodo) }}
+            @if (scenarioName()) {
+              · <span class="scenario-name">{{ scenarioName() }}</span>
+            }
+          </strong>
+          <span>
+            {{ counts().sueldos }} sueldos · {{ counts().gastos }} gastos · obtenida el {{ formatDateTime(base()!.obtenida_at) }}
+          </span>
+        </div>
+      </div>
+      <div class="base-bar-totals">
+        @for (entry of base()!.totales | keyvalue; track entry.key) {
+          <span><small>Total base {{ entry.key }}</small>{{ formatAmount(entry.value.total, entry.key) }}</span>
+        }
+      </div>
+    </section>
+
+    <!-- ====================== 2. VARIABLES Y SUPUESTOS (CU-004-002) ====================== -->
+
+    <section class="card step-card">
+      <div class="step-title">
+        <span class="step-number">2</span>
+        <div>
+          <h2>Variables y supuestos</h2>
+          <span>Seleccioná sueldos o gastos y definí ajustes. Los elementos sin ajustes conservan su valor de base.</span>
+        </div>
+        <button
+          type="button"
+          class="ai-button"
+          [disabled]="aiAvailable() === false"
+          [title]="aiAvailable() === false ? 'La asistencia de IA no está disponible' : 'Describí los cambios en lenguaje natural'"
+          (click)="openPropose()"
+        >
+          <i class="pi pi-sparkles"></i> Proponer con IA
+        </button>
+      </div>
+
+      <div class="horizon-bar">
+        <div class="field">
+          <label>Horizonte de la proyección</label>
+          <p-select
+            [options]="horizonOptions()"
+            optionLabel="label"
+            optionValue="value"
+            [ngModel]="config().horizonte"
+            (ngModelChange)="setHorizon($event)"
+            appendTo="body"
+          />
+        </div>
+        <div class="field">
+          <label>Variación mensual de gastos</label>
+          <div class="value-input">
+            <span>%</span>
+            <input
+              pInputText
+              inputmode="decimal"
+              placeholder="0"
+              [disabled]="config().horizonte === 1"
+              [ngModel]="config().inflacion_gastos"
+              (ngModelChange)="setInflation($event)"
+            />
+          </div>
+        </div>
+        <p class="horizon-hint">
+          @if (config().horizonte === 1) {
+            Se simula un solo mes. Ampliá el horizonte para proyectar aumentos en tramos, bajas y altas en otros meses.
+          } @else {
+            Cada mes repite la base de {{ formatPeriod(base()!.periodo) }}. La variación de gastos se acumula desde el mes 2.
+          }
+        </p>
+        @for (message of horizonErrors(); track message) {
+          <span class="inline-error"><i class="pi pi-exclamation-circle"></i> {{ message }}</span>
+        }
+      </div>
+
+      <div class="config-grid">
+        <!-- Elementos de la base -->
+        <div class="elements-panel">
+          <div class="segmented" role="tablist">
+            <button type="button" [class.selected]="elementTab() === 'sueldo'" (click)="elementTab.set('sueldo')">
+              Sueldos <b>{{ counts().sueldos }}</b>
+            </button>
+            <button type="button" [class.selected]="elementTab() === 'gasto'" (click)="elementTab.set('gasto')">
+              Gastos <b>{{ counts().gastos }}</b>
+            </button>
+          </div>
+
+          <div class="elements-table">
+            <table>
+              <thead>
+                <tr>
+                  <th class="check">
+                    <input
+                      type="checkbox"
+                      aria-label="Seleccionar todos"
+                      [checked]="allVisibleSelected()"
+                      [disabled]="!visibleElements().length"
+                      (change)="toggleAllVisible()"
+                    />
+                  </th>
+                  <th>{{ elementTab() === 'sueldo' ? 'Empleado' : 'Gasto' }}</th>
+                  <th class="amount">Importe base</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (element of visibleElements(); track element.clave) {
+                  <tr [class.checked]="selected().includes(element.clave)" (click)="toggle(element.clave)">
+                    <td class="check">
+                      <input
+                        type="checkbox"
+                        [attr.aria-label]="'Seleccionar ' + element.descripcion"
+                        [checked]="selected().includes(element.clave)"
+                        (click)="$event.stopPropagation()"
+                        (change)="toggle(element.clave)"
+                      />
+                    </td>
+                    <td>
+                      <strong>{{ element.descripcion }}</strong>
+                      <small>{{ elementDetail(element) }}</small>
+                    </td>
+                    <td class="amount">{{ formatAmount(element.importe, element.moneda) }}</td>
+                    <td class="tag-cell">
+                      @if (adjustmentLabel(element); as label) {
+                        <span class="adjust-tag">{{ label }}</span>
+                      }
+                      @if (layoffOf().get(element.clave); as month) {
+                        <span class="adjust-tag layoff">Baja · mes {{ month }}</span>
+                      }
+                    </td>
+                  </tr>
+                } @empty {
+                  <tr>
+                    <td colspan="4" class="empty-row">No hay {{ elementTab() === 'sueldo' ? 'sueldos' : 'gastos' }} en la base.</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Formularios -->
+        <div class="forms-panel">
+          <form class="mini-form" (ngSubmit)="saveAdjustment()">
+            <h3>{{ editingAdjustment() === null ? 'Nuevo ajuste' : 'Editar ajuste ' + (editingAdjustment()! + 1) }}</h3>
+            <div class="field full">
+              <label>Aplicar a</label>
+              <p-select
+                name="aplicar"
+                [options]="applyOptions()"
+                optionLabel="label"
+                optionValue="value"
+                [(ngModel)]="adjustmentForm.aplicar"
+                (ngModelChange)="adjustmentForm.criterio = ''"
+                appendTo="body"
+              />
+            </div>
+            @if (isCriterion(adjustmentForm.aplicar)) {
+              <div class="field full">
+                <label>{{ criterionLabel(adjustmentForm.aplicar) }}</label>
+                <p-select
+                  name="criterio"
+                  [options]="criteriaOf($any(adjustmentForm.aplicar))"
+                  [placeholder]="'Elegí ' + criterionLabel(adjustmentForm.aplicar).toLowerCase()"
+                  [(ngModel)]="adjustmentForm.criterio"
+                  appendTo="body"
+                />
+              </div>
+            }
+            <div class="field">
+              <label>Tipo</label>
+              <p-select name="tipo" [options]="typeOptions" optionLabel="label" optionValue="value" [(ngModel)]="adjustmentForm.tipo" appendTo="body" />
+            </div>
+            <div class="field">
+              <label>Sentido</label>
+              <p-select name="sentido" [options]="directionOptions" optionLabel="label" optionValue="value" [(ngModel)]="adjustmentForm.sentido" appendTo="body" />
+            </div>
+            @if (config().horizonte > 1) {
+              <div class="field full">
+                <label>Rige desde</label>
+                <p-select name="desde" [options]="monthOptions()" optionLabel="label" optionValue="value" [(ngModel)]="adjustmentForm.desde" appendTo="body" />
+              </div>
+            }
+            <div class="field full">
+              <label>{{ adjustmentForm.tipo === 'porcentaje' ? 'Porcentaje' : 'Importe por elemento' }}</label>
+              <div class="value-input">
+                <span>{{ adjustmentForm.tipo === 'porcentaje' ? '%' : '$' }}</span>
+                <input pInputText name="valor" inputmode="decimal" placeholder="0" [(ngModel)]="adjustmentForm.valor" />
+              </div>
+            </div>
+            <div class="form-actions full">
+              @if (editingAdjustment() !== null) {
+                <button type="button" class="outline-button" (click)="cancelAdjustmentEdit()">Cancelar</button>
+              }
+              <button type="submit" class="outline-button strong">
+                <i class="pi pi-plus"></i> {{ editingAdjustment() === null ? 'Agregar ajuste' : 'Actualizar ajuste' }}
+              </button>
+            </div>
+          </form>
+
+          <form class="mini-form" (ngSubmit)="saveHypothetical()">
+            <h3>{{ editingHypothetical() === null ? 'Empleado hipotético' : 'Editar empleado hipotético' }}</h3>
+            <div class="field full">
+              <label>Identificación</label>
+              <input pInputText name="nombre" placeholder="Ej.: Operario de depósito" [(ngModel)]="hypotheticalForm.nombre" />
+            </div>
+            <div class="field">
+              <label>Importe salarial</label>
+              <input pInputText name="importe" inputmode="decimal" placeholder="0" [(ngModel)]="hypotheticalForm.importe" />
+            </div>
+            <div class="field">
+              <label>Moneda</label>
+              <p-select name="moneda" [options]="currencyOptions" optionLabel="label" optionValue="value" [(ngModel)]="hypotheticalForm.moneda" appendTo="body" />
+            </div>
+            @if (config().horizonte > 1) {
+              <div class="field full">
+                <label>Alta desde</label>
+                <p-select name="desde" [options]="monthOptions()" optionLabel="label" optionValue="value" [(ngModel)]="hypotheticalForm.desde" appendTo="body" />
+              </div>
+            }
+            <div class="form-actions full">
+              <button type="submit" class="outline-button strong">
+                <i class="pi pi-user-plus"></i> {{ editingHypothetical() === null ? 'Incorporar' : 'Actualizar' }}
+              </button>
+            </div>
+          </form>
+
+          <form class="mini-form" (ngSubmit)="addLayoffs()">
+            <h3>Baja simulada</h3>
+            <p class="form-copy full">
+              Seleccioná sueldos en la tabla ({{ selectedSalaries().length }} elegidos). Dejan de pagarse desde el mes indicado, sin indemnización.
+            </p>
+            @if (config().horizonte > 1) {
+              <div class="field full">
+                <label>Baja desde</label>
+                <p-select name="bajaDesde" [options]="monthOptions()" optionLabel="label" optionValue="value" [(ngModel)]="layoffFrom" appendTo="body" />
+              </div>
+            }
+            <div class="form-actions full">
+              <button type="submit" class="outline-button strong" [disabled]="!selectedSalaries().length">
+                <i class="pi pi-user-minus"></i> Dar de baja
+              </button>
+            </div>
+          </form>
+
+          @if (formError()) {
+            <div class="inline-error"><i class="pi pi-exclamation-circle"></i> {{ formError() }}</div>
+          }
+        </div>
+      </div>
+
+      <!-- Configuración del escenario -->
+      <div class="config-summary">
+        <div class="summary-column">
+          <h3>Ajustes <b>{{ config().ajustes.length }}</b></h3>
+          @for (ajuste of config().ajustes; track $index) {
+            <div class="config-row" [class.invalid]="errorsFor('ajustes', $index).length">
+              <span class="row-index">{{ $index + 1 }}</span>
+              <div>
+                <strong>{{ describe(ajuste) }}</strong>
+                <small>
+                  {{ affected(ajuste).length }} elemento(s)
+                  @if (ajuste.origen === 'ia') { · <span class="ia-tag"><i class="pi pi-sparkles"></i> IA</span> }
+                </small>
+                @for (message of errorsFor('ajustes', $index); track message) {
+                  <small class="row-error">{{ message }}</small>
+                }
+              </div>
+              <button type="button" class="icon-button" title="Editar" (click)="editAdjustment($index)"><i class="pi pi-pencil"></i></button>
+              <button type="button" class="icon-button danger" title="Eliminar" (click)="removeAdjustment($index)"><i class="pi pi-trash"></i></button>
+            </div>
+          } @empty {
+            <p class="empty-text">Todavía no hay ajustes.</p>
+          }
+        </div>
+
+        <div class="summary-column">
+          <h3>Altas y bajas <b>{{ config().hipoteticos.length + config().bajas.length }}</b></h3>
+          @for (item of config().hipoteticos; track $index) {
+            <div class="config-row" [class.invalid]="errorsFor('hipoteticos', $index).length">
+              <span class="row-index"><i class="pi pi-user"></i></span>
+              <div>
+                <strong>{{ item.nombre }}</strong>
+                <small>
+                  Alta · {{ formatAmount(item.importe, item.moneda) }}
+                  @if ((item.desde ?? 1) > 1) { · desde {{ monthLabel(item.desde).toLowerCase() }} }
+                  · sin ajustes automáticos
+                  @if (item.origen === 'ia') { · <span class="ia-tag"><i class="pi pi-sparkles"></i> IA</span> }
+                </small>
+                @for (message of errorsFor('hipoteticos', $index); track message) {
+                  <small class="row-error">{{ message }}</small>
+                }
+              </div>
+              <button type="button" class="icon-button" title="Editar" (click)="editHypothetical($index)"><i class="pi pi-pencil"></i></button>
+              <button type="button" class="icon-button danger" title="Eliminar" (click)="removeHypothetical($index)"><i class="pi pi-trash"></i></button>
+            </div>
+          }
+          @for (baja of config().bajas; track baja.clave) {
+            <div class="config-row" [class.invalid]="errorsFor('bajas', $index).length">
+              <span class="row-index layoff"><i class="pi pi-user-minus"></i></span>
+              <div>
+                <strong>{{ layoffName(baja) }}</strong>
+                <small>
+                  Baja{{ baja.desde > 1 ? ' desde ' + monthLabel(baja.desde).toLowerCase() : '' }} · sin indemnización
+                  @if (baja.origen === 'ia') { · <span class="ia-tag"><i class="pi pi-sparkles"></i> IA</span> }
+                </small>
+                @for (message of errorsFor('bajas', $index); track message) {
+                  <small class="row-error">{{ message }}</small>
+                }
+              </div>
+              <button type="button" class="icon-button danger" title="Quitar baja" (click)="removeLayoff($index)"><i class="pi pi-trash"></i></button>
+            </div>
+          }
+          @if (!config().hipoteticos.length && !config().bajas.length) {
+            <p class="empty-text">Sin altas ni bajas simuladas.</p>
+          }
+        </div>
+
+        <div class="summary-column">
+          <h3>Supuestos</h3>
+          <textarea
+            pTextarea
+            rows="4"
+            placeholder="Ej.: Paritaria estimada del trimestre; el resto de los gastos se mantiene."
+            [ngModel]="config().supuestos"
+            (ngModelChange)="setAssumptions($event)"
+          ></textarea>
+        </div>
+      </div>
+
+      <footer class="step-footer">
+        @for (item of generalErrors(); track item.mensaje) {
+          <span class="inline-error"><i class="pi pi-exclamation-circle"></i> {{ item.mensaje }}</span>
+        }
+        @if (stale()) {
+          <span class="stale-note"><i class="pi pi-history"></i> Cambiaste la configuración: los resultados están desactualizados.</span>
+        }
+        <button pButton type="button" class="primary-button simulate-button" [disabled]="simulating()" (click)="simulate()">
+          <i [class]="simulating() ? 'pi pi-spinner pi-spin' : 'pi pi-play'"></i> Simular
+        </button>
+      </footer>
+    </section>
+
+    <!-- ====================== 3. RESULTADOS (CU-004-004 / 005) ====================== -->
+
+    @if (results(); as result) {
+      <section id="sandbox-results" class="card step-card results-card" [class.is-stale]="stale()">
+        <div class="step-title">
+          <span class="step-number">3</span>
+          <div>
+            <h2>Resultados simulados</h2>
+            <span>
+              @if ((result.horizonte ?? 1) > 1) {
+                Acumulado de {{ result.horizonte }} meses ({{ formatPeriod(result.periodo) }} a {{ formatPeriod(result.hasta) }})
+                contra repetir la base
+              } @else {
+                Período {{ formatPeriod(result.periodo) }}
+              }
+              · reglas v{{ result.reglas.version }} · calculado el {{ formatDateTime(result.calculado_at) }}
+            </span>
+          </div>
+          <span class="simulated-badge" [class.stale]="stale()">
+            <i [class]="stale() ? 'pi pi-history' : 'pi pi-flask'"></i> {{ stale() ? 'Desactualizado' : 'Simulación' }}
+          </span>
+        </div>
+
+        @for (currency of currencies(result); track currency) {
+          <div class="indicator-grid">
+            @for (key of indicatorKeys; track key) {
+              @let v = result.indicadores[currency][key];
+              <article class="indicator-card" [class.total]="key === 'total'">
+                <span class="indicator-title">{{ indicatorLabel(key) }} · {{ currency }}</span>
+                <div class="indicator-values">
+                  <span><small>Base</small>{{ formatAmount(v.base, currency) }}</span>
+                  <i class="pi pi-arrow-right"></i>
+                  <span><small>Simulado</small><strong>{{ formatAmount(v.simulado, currency) }}</strong></span>
+                </div>
+                <span class="variation" [class]="'variation ' + v.tendencia">
+                  <i [class]="trendIcon(v)"></i>
+                  {{ formatDifference(v, currency) }}
+                  <b>{{ formatPercent(v.porcentaje) }}</b>
+                </span>
+              </article>
+            }
+          </div>
+        }
+
+        @if ((result.meses?.length ?? 0) > 1) {
+          <div class="monthly">
+            <h3>Evolución mensual</h3>
+            <div class="detail-table">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Mes</th>
+                    <th>Moneda</th>
+                    <th class="amount">Sueldos</th>
+                    <th class="amount">Gastos</th>
+                    <th class="amount">Total</th>
+                    <th class="amount">Contra la base</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (month of result.meses; track month.mes) {
+                    @for (entry of month.indicadores | keyvalue; track entry.key) {
+                      <tr>
+                        <td><strong>Mes {{ month.mes }}</strong><small>{{ formatPeriod(month.periodo) }}</small></td>
+                        <td>{{ entry.key }}</td>
+                        <td class="amount">{{ formatAmount(entry.value.sueldos.simulado, entry.key) }}</td>
+                        <td class="amount">{{ formatAmount(entry.value.gastos.simulado, entry.key) }}</td>
+                        <td class="amount strong">{{ formatAmount(entry.value.total.simulado, entry.key) }}</td>
+                        <td class="amount">
+                          <span [class]="'variation ' + entry.value.total.tendencia">
+                            {{ formatDifference(entry.value.total, entry.key) }}
+                            <b>{{ formatPercent(entry.value.total.porcentaje) }}</b>
+                          </span>
+                        </td>
+                      </tr>
+                    }
+                  }
+                </tbody>
+              </table>
+            </div>
+          </div>
+        }
+
+        <div class="results-actions">
+          <button type="button" class="ai-button" [disabled]="explaining() || stale() || aiAvailable() === false" (click)="explain()">
+            <i [class]="explaining() ? 'pi pi-spinner pi-spin' : 'pi pi-sparkles'"></i>
+            {{ explaining() ? 'Redactando explicación...' : 'Explicar con IA' }}
+          </button>
+          <button type="button" class="outline-button" [disabled]="stale()" (click)="openCompare()">
+            <i class="pi pi-clone"></i> Comparar con otros escenarios
+          </button>
+          <button pButton type="button" class="primary-button" [disabled]="stale()" (click)="openSave()">
+            <i class="pi pi-save"></i> Guardar escenario
+          </button>
+        </div>
+
+        <!-- Explicación (CU-004-006) -->
+        @if (explaining()) {
+          <div class="explanation loading">
+            <i class="pi pi-spinner pi-spin"></i> La IA local está redactando la explicación; puede tardar hasta un minuto.
+          </div>
+        } @else if (explanationError()) {
+          <div class="notice error">
+            <i class="pi pi-exclamation-circle"></i>
+            <span>{{ explanationError() }} Los resultados calculados siguen disponibles.</span>
+            <button type="button" class="link-button" (click)="explain()">Reintentar</button>
+          </div>
+        } @else if (explanation(); as text) {
+          <div class="explanation" [class.stale]="explanationStale() || stale()">
+            <div class="explanation-head">
+              <span><i class="pi pi-sparkles"></i> Explicación generada mediante IA</span>
+              @if (explanationStale() || stale()) {
+                <b>Desactualizada</b>
+              }
+            </div>
+            <p>{{ text.texto }}</p>
+            @if (text.cifras?.length) {
+              <div class="figures">
+                <span><i class="pi pi-calculator"></i> Cifras calculadas por el sistema</span>
+                <ul>
+                  @for (line of text.cifras; track $index) {
+                    <li>{{ line }}</li>
+                  }
+                </ul>
+              </div>
+            }
+            <small>
+              Período {{ formatPeriod(text.periodo) }} · monedas {{ text.monedas.join(', ') }}
+              @if (text.escenarios.length) { · comparado con {{ text.escenarios.join(', ') }} }
+              · El texto describe resultados simulados sujetos a los supuestos configurados.
+            </small>
+          </div>
+        }
+
+        <!-- Comparación con otros escenarios (CU-004-005-001) -->
+        @if (comparison(); as cmp) {
+          <div class="comparison">
+            <div class="comparison-head">
+              <h3>Comparación con escenarios guardados</h3>
+              <button type="button" class="link-button" (click)="comparison.set(null)">Cerrar</button>
+            </div>
+            <div class="detail-table">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Escenario</th>
+                    <th>Moneda</th>
+                    <th class="amount">Sueldos</th>
+                    <th class="amount">Gastos</th>
+                    <th class="amount">Total</th>
+                    <th class="amount">Diferencia total</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (currency of currencies(result); track currency) {
+                    <tr class="reference">
+                      <td><strong>Escenario actual</strong> <small>referencia</small></td>
+                      <td>{{ currency }}</td>
+                      <td class="amount">{{ formatAmount(result.indicadores[currency].sueldos.simulado, currency) }}</td>
+                      <td class="amount">{{ formatAmount(result.indicadores[currency].gastos.simulado, currency) }}</td>
+                      <td class="amount">{{ formatAmount(result.indicadores[currency].total.simulado, currency) }}</td>
+                      <td class="amount">—</td>
+                    </tr>
+                  }
+                  @for (other of cmp.escenarios; track other.id) {
+                    @for (entry of other.indicadores | keyvalue; track entry.key) {
+                      <tr>
+                        <td>
+                          <strong>{{ other.nombre }}</strong>
+                          <small>{{ other.configuracion.ajustes.length }} ajuste(s) · {{ other.configuracion.hipoteticos.length }} hipotético(s)</small>
+                        </td>
+                        <td>{{ entry.key }}</td>
+                        <td class="amount">{{ formatAmount(entry.value.sueldos.simulado, entry.key) }}</td>
+                        <td class="amount">{{ formatAmount(entry.value.gastos.simulado, entry.key) }}</td>
+                        <td class="amount">{{ formatAmount(entry.value.total.simulado, entry.key) }}</td>
+                        <td class="amount">
+                          <span class="variation" [class]="'variation ' + entry.value.total.tendencia">
+                            {{ formatDifference(entry.value.total, entry.key) }}
+                            <b>{{ formatPercent(entry.value.total.porcentaje) }}</b>
+                          </span>
+                        </td>
+                      </tr>
+                    }
+                  }
+                </tbody>
+              </table>
+            </div>
+            @for (item of cmp.descartados; track item.id) {
+              <small class="row-error">«{{ item.nombre }}» no se comparó: {{ item.motivo }}</small>
+            }
+          </div>
+        }
+
+        <!-- Detalle de importes simulados -->
+        <details class="detail-block">
+          <summary>Detalle de importes simulados</summary>
+          <div class="detail-table">
+            <table>
+              <thead>
+                <tr>
+                  <th>Elemento</th>
+                  <th>Ajuste</th>
+                  <th class="amount">Base</th>
+                  <th class="amount">Simulado</th>
+                  <th class="amount">Diferencia</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (item of result.elementos; track item.clave) {
+                  <tr [class.muted-row]="!item.ajuste && !item.baja">
+                    <td>
+                      <strong>{{ item.descripcion }}</strong>
+                      <small>{{ item.tipo === 'sueldo' ? 'Sueldo' : 'Gasto' }} · {{ item.moneda }}</small>
+                    </td>
+                    <td>
+                      {{ item.ajuste?.descripcion ?? (item.baja ? '' : 'Sin cambios') }}
+                      @if (item.baja) { <span class="adjust-tag layoff">Baja desde mes {{ item.baja }}</span> }
+                    </td>
+                    <td class="amount">{{ formatAmount(item.base, item.moneda) }}</td>
+                    <td class="amount strong">{{ formatAmount(item.simulado, item.moneda) }}</td>
+                    <td class="amount">{{ formatDifference(item, item.moneda) }}</td>
+                  </tr>
+                }
+                @for (item of result.hipoteticos; track $index) {
+                  <tr>
+                    <td><strong>{{ item.nombre }}</strong><small>Empleado hipotético · {{ item.moneda }}</small></td>
+                    <td>Alta{{ (item.desde ?? 1) > 1 ? ' desde mes ' + item.desde : '' }} · {{ formatAmount(item.importe, item.moneda) }} por mes</td>
+                    <td class="amount">—</td>
+                    <td class="amount strong">{{ formatAmount(item.acumulado ?? item.importe, item.moneda) }}</td>
+                    <td class="amount">+{{ formatAmount(item.acumulado ?? item.importe, item.moneda) }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+          <ul class="rules">
+            @for (rule of result.reglas.descripcion; track rule) {
+              <li>{{ rule }}</li>
+            }
+          </ul>
+        </details>
+      </section>
+    }
+  }
+</section>
+
+<!-- ====================== PROPONER CON IA (CU-004-002-002) ====================== -->
+
+<p-dialog
+  [visible]="proposeVisible()"
+  (visibleChange)="proposeVisible.set($event)"
+  header="Proponer cambios con IA"
+  [modal]="true"
+  [draggable]="false"
+  [resizable]="false"
+  [style]="{ width: 'min(680px, calc(100vw - 24px))' }"
+>
+  <p class="dialog-copy">
+    Describí en lenguaje natural lo que querés evaluar. La IA solo propone: nada se incorpora hasta que lo confirmes.
+  </p>
+  <textarea
+    pTextarea
+    rows="3"
+    class="instruction"
+    placeholder="Ej.: Subí 8 % los sueldos de Boja y Peñaloza y sumá un operario de $ 850.000"
+    [(ngModel)]="instruction"
+    [disabled]="proposing()"
+  ></textarea>
+
+  @if (proposing()) {
+    <div class="dialog-state"><i class="pi pi-spinner pi-spin"></i> Interpretando el pedido con la IA local...</div>
+  } @else if (proposalError()) {
+    <div class="notice error"><i class="pi pi-exclamation-circle"></i> {{ proposalError() }}</div>
+  } @else if (proposal(); as p) {
+    @if (p.aclaracion) {
+      <div class="notice question">
+        <i class="pi pi-question-circle"></i>
+        <span><strong>Hace falta una aclaración:</strong> {{ p.aclaracion }} Completá el pedido y volvé a generar.</span>
+      </div>
+    }
+    @if (p.no_admitidas.length) {
+      <div class="notice warn">
+        <i class="pi pi-ban"></i>
+        <span><strong>No se puede representar:</strong> {{ p.no_admitidas.join('; ') }}</span>
+      </div>
+    }
+    @if (p.ajustes.length || p.hipoteticos.length || p.bajas.length || p.inflacion_gastos) {
+      <div class="proposal-list">
+        @if (p.horizonte) {
+          <label class="proposal-item">
+            <input type="checkbox" [(ngModel)]="acceptHorizon" />
+            <span>
+              <strong>Horizonte: {{ p.horizonte }} {{ p.horizonte === 1 ? 'mes' : 'meses' }}</strong>
+              <small>Proyección de {{ formatPeriod(base()?.periodo) }} a {{ monthPeriod(p.horizonte) }}</small>
+            </span>
+            <b class="mode reemplaza">Cambia</b>
+          </label>
+        }
+        @if (p.inflacion_gastos) {
+          <label class="proposal-item">
+            <input type="checkbox" [(ngModel)]="acceptInflation" />
+            <span>
+              <strong>Variación mensual de gastos: {{ formatNumber(p.inflacion_gastos) }} %</strong>
+              <small>Acumulativa desde el mes 2</small>
+            </span>
+            <b class="mode reemplaza">Cambia</b>
+          </label>
+        }
+        @for (ajuste of p.ajustes; track $index) {
+          <label class="proposal-item">
+            <input type="checkbox" [checked]="acceptedAdjustments()[$index]" (change)="toggleAccepted('ajustes', $index)" />
+            <span>
+              <strong>{{ describe(ajuste) }}</strong>
+              <small>{{ affected(ajuste).length }} elemento(s){{ ajuste.descripcion ? ' · ' + ajuste.descripcion : '' }}</small>
+            </span>
+            <b [class]="'mode ' + ajuste.modo">{{ ajuste.modo === 'reemplaza' ? 'Reemplaza' : 'Agrega' }}</b>
+          </label>
+        }
+        @for (item of p.hipoteticos; track $index) {
+          <label class="proposal-item">
+            <input type="checkbox" [checked]="acceptedHypotheticals()[$index]" (change)="toggleAccepted('hipoteticos', $index)" />
+            <span>
+              <strong>Empleado hipotético: {{ item.nombre }}</strong>
+              <small>{{ formatAmount(item.importe, item.moneda) }}</small>
+            </span>
+            <b class="mode agrega">Agrega</b>
+          </label>
+        }
+        @for (baja of p.bajas; track baja.clave) {
+          <label class="proposal-item">
+            <input type="checkbox" [checked]="acceptedLayoffs()[$index]" (change)="toggleAccepted('bajas', $index)" />
+            <span>
+              <strong>Baja simulada: {{ layoffName(baja) }}</strong>
+              <small>{{ baja.desde > 1 ? 'Desde ' + monthLabel(baja.desde).toLowerCase() : 'Desde el primer mes' }} · sin indemnización</small>
+            </span>
+            <b class="mode agrega">Agrega</b>
+          </label>
+        }
+        @if (p.supuestos) {
+          <label class="proposal-item">
+            <input type="checkbox" [(ngModel)]="acceptSupuestos" />
+            <span><strong>Supuesto</strong><small>{{ p.supuestos }}</small></span>
+          </label>
+        }
+      </div>
+    }
+  }
+
+  <ng-template #footer>
+    <button type="button" class="outline-button" (click)="proposeVisible.set(false)">Cancelar</button>
+    @if (proposal()?.ajustes?.length || proposal()?.hipoteticos?.length || proposal()?.bajas?.length || proposal()?.inflacion_gastos) {
+      <button type="button" class="outline-button" [disabled]="proposing()" (click)="propose()">
+        <i class="pi pi-refresh"></i> Volver a generar
+      </button>
+      <button pButton type="button" class="primary-button" (click)="applyProposal()">
+        <i class="pi pi-check"></i> Incorporar seleccionados
+      </button>
+    } @else {
+      <button pButton type="button" class="primary-button" [disabled]="proposing()" (click)="propose()">
+        <i class="pi pi-sparkles"></i> Generar propuesta
+      </button>
+    }
+  </ng-template>
+</p-dialog>
+
+<!-- ====================== GUARDAR (CU-004-007) ====================== -->
+
+<p-dialog
+  [visible]="saveVisible()"
+  (visibleChange)="saveVisible.set($event)"
+  header="Guardar escenario"
+  [modal]="true"
+  [draggable]="false"
+  [resizable]="false"
+  [style]="{ width: 'min(520px, calc(100vw - 24px))' }"
+>
+  @if (results(); as result) {
+    <p class="dialog-copy">
+      Se guardan la base de {{ formatPeriod(result.periodo) }}, {{ config().ajustes.length }} ajuste(s),
+      {{ config().hipoteticos.length }} empleado(s) hipotético(s), los supuestos, las reglas v{{ result.reglas.version }} y los resultados.
+    </p>
+  }
+  @if (scenarioId()) {
+    <div class="format-options">
+      <label class="format-option" [class.selected]="saveForm.modo === 'actualizar'">
+        <input type="radio" name="modo" [checked]="saveForm.modo === 'actualizar'" (change)="saveForm.modo = 'actualizar'" />
+        <i class="pi pi-refresh"></i>
+        <span><strong>Actualizar</strong><small>Reemplaza «{{ scenarioName() }}»</small></span>
+      </label>
+      <label class="format-option" [class.selected]="saveForm.modo === 'nuevo'">
+        <input type="radio" name="modo" [checked]="saveForm.modo === 'nuevo'" (change)="saveForm.modo = 'nuevo'" />
+        <i class="pi pi-copy"></i>
+        <span><strong>Nueva alternativa</strong><small>Conserva el anterior</small></span>
+      </label>
+    </div>
+  }
+  <form class="save-form" (ngSubmit)="save()">
+    <div class="field">
+      <label>Nombre *</label>
+      <input pInputText name="nombre" maxlength="120" [(ngModel)]="saveForm.nombre" />
+    </div>
+    <div class="field">
+      <label>Descripción</label>
+      <textarea pTextarea name="descripcion" rows="3" [(ngModel)]="saveForm.descripcion"></textarea>
+    </div>
+  </form>
+  <ng-template #footer>
+    <button type="button" class="outline-button" (click)="saveVisible.set(false)">Cancelar</button>
+    <button pButton type="button" class="primary-button" [disabled]="saving()" (click)="save()">
+      <i [class]="saving() ? 'pi pi-spinner pi-spin' : 'pi pi-save'"></i> Guardar
+    </button>
+  </ng-template>
+</p-dialog>
+
+<!-- ====================== ESCENARIOS GUARDADOS ====================== -->
+
+<p-dialog
+  [visible]="scenariosVisible()"
+  (visibleChange)="scenariosVisible.set($event)"
+  header="Escenarios guardados"
+  [modal]="true"
+  [draggable]="false"
+  [resizable]="false"
+  [style]="{ width: 'min(760px, calc(100vw - 24px))' }"
+>
+  @if (scenariosLoading()) {
+    <div class="dialog-state"><i class="pi pi-spinner pi-spin"></i> Cargando escenarios...</div>
+  } @else {
+    <div class="scenario-list">
+      @for (item of scenarios(); track item.id) {
+        <div class="scenario-row" [class.current]="item.id === scenarioId()">
+          <div>
+            <strong>{{ item.nombre }}</strong>
+            <small>
+              Base {{ formatPeriod(item.periodo) }}{{ (item.horizonte ?? 1) > 1 ? ' · ' + item.horizonte + ' meses' : '' }}
+              · {{ item.ajustes }} ajuste(s) · {{ item.hipoteticos }} alta(s) · {{ item.bajas ?? 0 }} baja(s)
+              · {{ formatDateTime(item.updated_at) }}{{ item.creado_por ? ' · ' + item.creado_por : '' }}
+            </small>
+            @if (item.descripcion) {
+              <small class="muted">{{ item.descripcion }}</small>
+            }
+          </div>
+          <div class="scenario-totals">
+            @for (entry of item.indicadores | keyvalue; track entry.key) {
+              <span>{{ formatAmount(entry.value.total.simulado, entry.key) }}</span>
+            }
+          </div>
+          <button type="button" class="outline-button" (click)="openScenario(item.id)">Abrir</button>
+          <button type="button" class="icon-button danger" title="Eliminar" (click)="deleteScenario(item)"><i class="pi pi-trash"></i></button>
+        </div>
+      } @empty {
+        <div class="dialog-state">Todavía no hay escenarios guardados.</div>
+      }
+    </div>
+  }
+</p-dialog>
+
+<!-- ====================== COMPARAR (CU-004-005-001) ====================== -->
+
+<p-dialog
+  [visible]="compareVisible()"
+  (visibleChange)="compareVisible.set($event)"
+  header="Comparar con otros escenarios"
+  [modal]="true"
+  [draggable]="false"
+  [resizable]="false"
+  [style]="{ width: 'min(600px, calc(100vw - 24px))' }"
+>
+  <p class="dialog-copy">
+    Escenarios guardados con la base de {{ formatPeriod(base()?.periodo) }} y el mismo horizonte ({{ config().horizonte }}
+    {{ config().horizonte === 1 ? 'mes' : 'meses' }}). El escenario actual es la referencia.
+  </p>
+  @if (scenariosLoading()) {
+    <div class="dialog-state"><i class="pi pi-spinner pi-spin"></i> Cargando escenarios...</div>
+  } @else {
+    <div class="proposal-list">
+      @for (item of comparableScenarios(); track item.id) {
+        <label class="proposal-item">
+          <input type="checkbox" [checked]="compareSelection().includes(item.id)" (change)="toggleCompare(item.id)" />
+          <span>
+            <strong>{{ item.nombre }}</strong>
+            <small>{{ item.ajustes }} ajuste(s) · {{ item.hipoteticos }} hipotético(s)</small>
+          </span>
+        </label>
+      } @empty {
+        <div class="dialog-state">No hay otros escenarios guardados para esta base.</div>
+      }
+    </div>
+  }
+  @if (compareError()) {
+    <div class="notice error"><i class="pi pi-exclamation-circle"></i> {{ compareError() }}</div>
+  }
+  <ng-template #footer>
+    <button type="button" class="outline-button" (click)="compareVisible.set(false)">Cancelar</button>
+    <button pButton type="button" class="primary-button" [disabled]="!compareSelection().length || comparing()" (click)="compare()">
+      <i [class]="comparing() ? 'pi pi-spinner pi-spin' : 'pi pi-clone'"></i> Comparar
+    </button>
+  </ng-template>
+</p-dialog>

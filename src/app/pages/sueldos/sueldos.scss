@@ -90,7 +90,8 @@
 
 .stats-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  /* 270px: entra un importe de 9 cifras con centavos sin cortarse. */
+  grid-template-columns: repeat(auto-fit, minmax(270px, 1fr));
   max-width: 1500px;
   gap: 14px;
   margin: 0 auto 20px;
@@ -125,6 +126,7 @@
     font-size: 1.1rem;
     font-weight: 700;
     text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   small {
@@ -519,12 +521,6 @@
 }
 
 /* ====================== RESPONSIVE ====================== */
-
-@media (max-width: 1200px) {
-  .stats-grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-}
 
 @media (max-width: 768px) {
   .salaries-page {
