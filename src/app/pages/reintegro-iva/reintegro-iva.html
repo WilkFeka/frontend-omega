@@ -214,6 +214,23 @@
   [resizable]="false"
   [style]="{ width: 'min(500px, calc(100vw - 32px))' }"
   ><form class="form" (ngSubmit)="save()">
+    <div class="field full">
+      <label>Empleado vinculado</label
+      ><p-select
+        name="employee_id"
+        [options]="employeeOptions()"
+        optionLabel="label"
+        optionValue="value"
+        [ngModel]="form.employee_id"
+        (ngModelChange)="onEmployeeChange($event)"
+        [filter]="true"
+        filterBy="label"
+        [showClear]="true"
+        appendTo="body"
+        placeholder="Sin empleado (beneficiario externo)"
+      />
+      <small class="field-hint">Opcional. Si es un empleado, sus reintegros se pueden filtrar por empleado, grupo o cargo en el dashboard.</small>
+    </div>
     <div class="field">
       <label>Nombre *</label><input pInputText name="nombre" [(ngModel)]="form.nombre" />
     </div>

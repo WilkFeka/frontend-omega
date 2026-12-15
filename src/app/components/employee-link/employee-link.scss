@@ -1,0 +1,10 @@
+/* Ayuda del campo "Empleado vinculado" (gastos y beneficiarios de IVA, CU-003). */
+.field-hint {
+  color: #71717a;
+  font-size: 0.72rem;
+  line-height: 1.35;
+}
+
+:host ::ng-deep .field p-select .p-select {
+  width: 100%;
+}

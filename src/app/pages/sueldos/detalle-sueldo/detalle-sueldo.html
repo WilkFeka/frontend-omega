@@ -59,6 +59,21 @@
       Cargando liquidación...
     </section>
   } @else {
+    @if (locked()) {
+      <div class="period-locked-banner">
+        <i class="pi pi-lock"></i>
+        <div>
+          <strong>Período cerrado</strong>
+          <span>
+            El período {{ periodo().split('-').reverse().join('/') }} fue cerrado{{
+              periodStatus()?.cerrado_por ? ' por ' + periodStatus()!.cerrado_por : ''
+            }}. La liquidación se puede consultar, pero no admite cambios. Para modificarla, reabrí
+            el período desde el listado de sueldos.
+          </span>
+        </div>
+      </div>
+    }
+
     <!-- ====================== SUMMARY ====================== -->
 
     <section class="summary-grid">
@@ -131,7 +146,7 @@
               type="button"
               class="cancel-button"
               (click)="toggleCancelled()"
-              [disabled]="saving()"
+              [disabled]="saving() || locked()"
             >
               @if (salary()!.anulado) {
                 <i class="pi pi-refresh"></i>
@@ -146,7 +161,7 @@
               type="button"
               class="danger-button"
               (click)="deleteSalaryDialogVisible.set(true)"
-              [disabled]="saving()"
+              [disabled]="saving() || locked()"
             >
               <i class="pi pi-trash"></i>
               Eliminar
@@ -164,241 +179,281 @@
       }
 
       <form class="salary-form" (ngSubmit)="saveSalary()">
-        <div class="form-grid">
-          <div class="field">
-            <label for="importe_recibo"> Recibo de sueldo </label>
+        <fieldset class="locked-fieldset" [disabled]="locked()">
+          <div class="form-grid">
+            <div class="field">
+              <label for="importe_recibo"> Recibo de sueldo </label>
 
-            <div class="money-input">
-              <span>$</span>
+              <div class="money-input">
+                <span>$</span>
 
-              <input
-                pInputText
-                id="importe_recibo"
-                name="importe_recibo"
-                type="text"
-                inputmode="decimal"
-                [ngModel]="formatMoneyInput(salaryForm.importe_recibo)"
-                (ngModelChange)="updateMoneyField('importe_recibo', $event)"
-              />
+                <input
+                  pInputText
+                  id="importe_recibo"
+                  name="importe_recibo"
+                  type="text"
+                  inputmode="decimal"
+                  [ngModel]="formatMoneyInput(salaryForm.importe_recibo)"
+                  (ngModelChange)="updateMoneyField('importe_recibo', $event)"
+                />
+              </div>
+
+              @if (fieldError('importe_recibo')) {
+                <small class="field-error">{{ fieldError('importe_recibo') }}</small>
+              } @else {
+                <small> Neto oficial que figura en el recibo. <b class="required-mark">*</b></small>
+              }
             </div>
-
-            <small> Neto oficial que figura en el recibo. </small>
-          </div>
-
-          <div class="field">
-            <label for="ajuste_efectivo"> Ajuste en efectivo </label>
-
-            <div class="money-input">
-              <span>$</span>
-
-              <input
-                pInputText
-                id="ajuste_efectivo"
-                name="ajuste_efectivo"
-                type="text"
-                inputmode="decimal"
-                [ngModel]="formatMoneyInput(salaryForm.ajuste_efectivo)"
-                (ngModelChange)="updateMoneyField('ajuste_efectivo', $event)"
-              />
-            </div>
-
-            <small> Importe adicional entregado en efectivo. </small>
-          </div>
-
-          <div class="field">
-            <label for="fecha_pago_prevista"> Fecha prevista de pago </label>
-
-            <p-datepicker
-              inputId="fecha_pago_prevista"
-              name="fecha_pago_prevista"
-              dataType="string"
-              dateFormat="yy-mm-dd"
-              [showIcon]="true"
-              [showClear]="true"
-              [ngModel]="salaryForm.fecha_pago_prevista"
-              (ngModelChange)="salaryForm.fecha_pago_prevista = $event || ''"
-              [appendTo]="'body'"
-            />
-          </div>
-
-          <div class="field">
-            <label for="moneda"> Moneda </label>
-
-            <p-select
-              inputId="moneda"
-              name="moneda"
-              [options]="currencyOptions"
-              optionLabel="label"
-              optionValue="value"
-              [(ngModel)]="salaryForm.moneda"
-              [appendTo]="'body'"
-            />
-          </div>
-        </div>
-
-        <!-- ====================== CALCULATION ====================== -->
-
-        <div class="calculation">
-          <div class="calculation-row">
-            <span> Recibo </span>
-
-            <strong>
-              {{ formatCurrency(previewReceipt()) }}
-            </strong>
-          </div>
-
-          <div class="calculation-row negative">
-            <span> Descuentos </span>
-
-            <strong> - {{ formatCurrency(previewDiscounts()) }} </strong>
-          </div>
-
-          <div class="calculation-row result">
-            <span> Transferencia real </span>
-
-            <strong>
-              {{ formatCurrency(previewTransfer()) }}
-            </strong>
-          </div>
-
-          <div class="calculation-divider"></div>
-
-          <div class="calculation-row">
-            <span> Transferencia </span>
-
-            <strong>
-              {{ formatCurrency(previewTransfer()) }}
-            </strong>
-          </div>
-
-          <div class="calculation-row">
-            <span> Ajuste en efectivo </span>
-
-            <strong>
-              {{ formatCurrency(previewCash()) }}
-            </strong>
-          </div>
-
-          <div class="calculation-row">
-            <span> Adicionales </span>
-
-            <strong> + {{ formatCurrency(previewAdditionals()) }} </strong>
-          </div>
-
-          <div class="calculation-row grand-total">
-            <span> Sueldo total </span>
-
-            <strong>
-              {{ formatCurrency(previewTotal()) }}
-            </strong>
-          </div>
-        </div>
-
-        <!-- ====================== PAYMENT STATUS ====================== -->
-
-        <div class="payment-status-section">
-          <h3>Estado del pago</h3>
-
-          <div class="payment-status-grid">
-            <label class="payment-status-card">
-              <input
-                type="checkbox"
-                name="transferencia_realizada"
-                [(ngModel)]="salaryForm.transferencia_realizada"
-              />
-
-              <span class="status-icon transfer">
-                <i class="pi pi-building-columns"></i>
-              </span>
-
-              <span class="status-copy">
-                <strong>Transferencia realizada</strong>
-                <small>Importe esperado</small>
-                <b>{{ formatCurrency(previewTransfer()) }}</b>
-              </span>
-            </label>
-
-            <label class="payment-status-card">
-              <input
-                type="checkbox"
-                name="efectivo_entregado"
-                [(ngModel)]="salaryForm.efectivo_entregado"
-              />
-
-              <span class="status-icon cash">
-                <i class="pi pi-money-bill"></i>
-              </span>
-
-              <span class="status-copy">
-                <strong>Efectivo entregado</strong>
-                <small>Importe esperado</small>
-                <b>{{ formatCurrency(previewCash()) }}</b>
-              </span>
-            </label>
-          </div>
-        </div>
-
-        <!-- ====================== RECEIPT ====================== -->
-
-        <div class="receipt-section">
-          <h3>Recibo</h3>
-
-          <div class="receipt-options">
-            <label class="checkbox-option">
-              <input
-                type="checkbox"
-                name="recibo_entregado"
-                [(ngModel)]="salaryForm.recibo_entregado"
-              />
-
-              <span> Recibo entregado </span>
-            </label>
-
-            <label class="checkbox-option">
-              <input
-                type="checkbox"
-                name="recibo_firmado"
-                [(ngModel)]="salaryForm.recibo_firmado"
-              />
-
-              <span> Recibo firmado </span>
-            </label>
 
             <div class="field">
-              <label for="fecha_entrega_recibo"> Fecha de entrega </label>
+              <label for="ajuste_efectivo"> Ajuste en efectivo </label>
+
+              <div class="money-input">
+                <span>$</span>
+
+                <input
+                  pInputText
+                  id="ajuste_efectivo"
+                  name="ajuste_efectivo"
+                  type="text"
+                  inputmode="decimal"
+                  [ngModel]="formatMoneyInput(salaryForm.ajuste_efectivo)"
+                  (ngModelChange)="updateMoneyField('ajuste_efectivo', $event)"
+                />
+              </div>
+
+              @if (fieldError('ajuste_efectivo')) {
+                <small class="field-error">{{ fieldError('ajuste_efectivo') }}</small>
+              } @else {
+                <small> Importe adicional entregado en efectivo. </small>
+              }
+            </div>
+
+            <div class="field">
+              <label for="fecha_pago_prevista"> Fecha prevista de pago </label>
 
               <p-datepicker
-                inputId="fecha_entrega_recibo"
-                name="fecha_entrega_recibo"
+                inputId="fecha_pago_prevista"
+                name="fecha_pago_prevista"
                 dataType="string"
                 dateFormat="yy-mm-dd"
                 [showIcon]="true"
                 [showClear]="true"
-                [ngModel]="salaryForm.fecha_entrega_recibo"
-                (ngModelChange)="salaryForm.fecha_entrega_recibo = $event || ''"
+                [ngModel]="salaryForm.fecha_pago_prevista"
+                (ngModelChange)="salaryForm.fecha_pago_prevista = $event || ''"
                 [appendTo]="'body'"
+                [disabled]="locked()"
               />
+              @if (fieldError('fecha_pago_prevista')) {
+                <small class="field-error">{{ fieldError('fecha_pago_prevista') }}</small>
+              }
+            </div>
+
+            <div class="field">
+              <label for="moneda"> Moneda </label>
+
+              <p-select
+                inputId="moneda"
+                name="moneda"
+                [options]="currencyOptions"
+                optionLabel="label"
+                optionValue="value"
+                [(ngModel)]="salaryForm.moneda"
+                [appendTo]="'body'"
+                [disabled]="locked()"
+              />
+              @if (fieldError('moneda')) {
+                <small class="field-error">{{ fieldError('moneda') }}</small>
+              }
             </div>
           </div>
-        </div>
 
-        <div class="field">
-          <label for="observaciones"> Observaciones </label>
+          <!-- ====================== CALCULATION ====================== -->
 
-          <textarea
-            id="observaciones"
-            name="observaciones"
-            rows="4"
-            [(ngModel)]="salaryForm.observaciones"
-          ></textarea>
-        </div>
+          <div class="calculation">
+            <div class="calculation-row">
+              <span> Recibo </span>
+
+              <strong>
+                {{ formatCurrency(previewReceipt()) }}
+              </strong>
+            </div>
+
+            <div class="calculation-row negative">
+              <span> Descuentos </span>
+
+              <strong> - {{ formatCurrency(previewDiscounts()) }} </strong>
+            </div>
+
+            <div class="calculation-row result">
+              <span> Transferencia real </span>
+
+              <strong>
+                {{ formatCurrency(previewTransfer()) }}
+              </strong>
+            </div>
+
+            <div class="calculation-divider"></div>
+
+            <div class="calculation-row">
+              <span> Transferencia </span>
+
+              <strong>
+                {{ formatCurrency(previewTransfer()) }}
+              </strong>
+            </div>
+
+            <div class="calculation-row">
+              <span> Ajuste en efectivo </span>
+
+              <strong>
+                {{ formatCurrency(previewCash()) }}
+              </strong>
+            </div>
+
+            <div class="calculation-row">
+              <span> Adicionales </span>
+
+              <strong> + {{ formatCurrency(previewAdditionals()) }} </strong>
+            </div>
+
+            <div class="calculation-row grand-total">
+              <span> Sueldo total </span>
+
+              <strong>
+                {{ formatCurrency(previewTotal()) }}
+              </strong>
+            </div>
+          </div>
+
+          <!-- ====================== PAYMENT STATUS ====================== -->
+
+          <div class="payment-status-section">
+            <h3>Estado del pago</h3>
+
+            <div class="payment-status-grid">
+              <label class="payment-status-card">
+                <input
+                  type="checkbox"
+                  name="transferencia_realizada"
+                  [(ngModel)]="salaryForm.transferencia_realizada"
+                />
+
+                <span class="status-icon transfer">
+                  <i class="pi pi-building-columns"></i>
+                </span>
+
+                <span class="status-copy">
+                  <strong>Transferencia realizada</strong>
+                  <small>Importe esperado</small>
+                  <b>{{ formatCurrency(previewTransfer()) }}</b>
+                </span>
+              </label>
+
+              <label class="payment-status-card">
+                <input
+                  type="checkbox"
+                  name="efectivo_entregado"
+                  [(ngModel)]="salaryForm.efectivo_entregado"
+                />
+
+                <span class="status-icon cash">
+                  <i class="pi pi-money-bill"></i>
+                </span>
+
+                <span class="status-copy">
+                  <strong>Efectivo entregado</strong>
+                  <small>Importe esperado</small>
+                  <b>{{ formatCurrency(previewCash()) }}</b>
+                </span>
+              </label>
+            </div>
+          </div>
+
+          <!-- ====================== RECEIPT ====================== -->
+
+          <div class="receipt-section">
+            <h3>Recibo</h3>
+
+            <div class="receipt-options">
+              <label class="checkbox-option">
+                <input
+                  type="checkbox"
+                  name="recibo_entregado"
+                  [(ngModel)]="salaryForm.recibo_entregado"
+                />
+
+                <span> Recibo entregado </span>
+              </label>
+
+              <label class="checkbox-option">
+                <input
+                  type="checkbox"
+                  name="recibo_firmado"
+                  [(ngModel)]="salaryForm.recibo_firmado"
+                />
+
+                <span> Recibo firmado </span>
+              </label>
+
+              <div class="field">
+                <label for="fecha_entrega_recibo"> Fecha de entrega </label>
+
+                <p-datepicker
+                  inputId="fecha_entrega_recibo"
+                  name="fecha_entrega_recibo"
+                  dataType="string"
+                  dateFormat="yy-mm-dd"
+                  [showIcon]="true"
+                  [showClear]="true"
+                  [ngModel]="salaryForm.fecha_entrega_recibo"
+                  (ngModelChange)="salaryForm.fecha_entrega_recibo = $event || ''"
+                  [appendTo]="'body'"
+                  [disabled]="locked()"
+                />
+              </div>
+            </div>
+          </div>
+
+          <div class="field">
+            <label for="observaciones"> Observaciones </label>
+
+            <textarea
+              id="observaciones"
+              name="observaciones"
+              rows="4"
+              [(ngModel)]="salaryForm.observaciones"
+            ></textarea>
+          </div>
+        </fieldset>
+
+        @if (validationReasons().length) {
+          <div class="validation-panel" role="alert">
+            <i class="pi pi-times-circle"></i>
+            <div>
+              <strong>{{ reasonTitle(validationReasons()[0]) }}</strong>
+              <span>No se registró la liquidación. Corregí lo siguiente y volvé a intentarlo:</span>
+              <ul>
+                @for (reason of validationReasons(); track $index) {
+                  <li>{{ reason.mensaje }}</li>
+                }
+              </ul>
+            </div>
+          </div>
+        }
 
         <div class="form-actions">
+          @if (!salary() && hasDrafts()) {
+            <span class="draft-summary">
+              <i class="pi pi-info-circle"></i>
+              Los conceptos cargados abajo se registran junto con la liquidación.
+            </span>
+          }
           <button
             pButton
             type="submit"
             class="primary-button"
-            [disabled]="saving() || !hasUnsavedChanges()"
+            [disabled]="saving() || locked() || !hasUnsavedChanges()"
           >
             @if (saving()) {
               <i class="pi pi-spinner pi-spin"></i>
@@ -428,41 +483,115 @@
       </div>
 
       <div class="files-grid">
-        <label class="upload-card">
-          <input type="file" accept="application/pdf" (change)="selectTransferReceipt($event)" />
+        <label class="upload-card" [class.disabled]="locked() || uploading()">
+          <input
+            type="file"
+            accept="application/pdf"
+            [disabled]="locked() || uploading()"
+            (change)="selectTransferReceipt($event)"
+          />
 
           <span class="upload-icon"><i class="pi pi-receipt"></i></span>
           <span>
             <strong>Comprobante de transferencia</strong>
-            <small>Archivo PDF</small>
+            <small>Archivo PDF, hasta 10 MB</small>
             @if (transferReceipt()) {
               <b>{{ transferReceipt()!.name }}</b>
             } @else {
-              <b>Seleccionar archivo</b>
+              <b>{{ uploading() ? 'Cargando...' : 'Seleccionar archivo' }}</b>
             }
           </span>
         </label>
 
-        <label class="upload-card">
-          <input type="file" multiple (change)="selectFiles($event)" />
+        <label class="upload-card" [class.disabled]="locked() || uploading()">
+          <input
+            type="file"
+            multiple
+            [disabled]="locked() || uploading()"
+            (change)="selectFiles($event)"
+          />
 
           <span class="upload-icon"><i class="pi pi-paperclip"></i></span>
           <span>
             <strong>Otros archivos</strong>
             <small>Recibos y documentación adicional</small>
-            @if (selectedFiles().length) {
-              <b>{{ selectedFiles().length }} archivo(s) seleccionado(s)</b>
-            } @else {
-              <b>Seleccionar archivos</b>
-            }
+            <b>{{ uploading() ? 'Cargando...' : 'Seleccionar archivos' }}</b>
           </span>
         </label>
       </div>
 
-      <div class="files-notice">
-        <i class="pi pi-info-circle"></i>
-        Los archivos seleccionados todavía no se guardan en el servidor.
-      </div>
+      @if (!salary() && (transferReceipt() || selectedFiles().length)) {
+        <div class="document-list">
+          @if (transferReceipt()) {
+            <div class="document-row pending">
+              <i class="pi pi-file-pdf"></i>
+              <div>
+                <strong>{{ transferReceipt()!.name }}</strong>
+                <small
+                  >Comprobante · {{ formatFileSize(transferReceipt()!.size) }} · se guarda al
+                  crear</small
+                >
+              </div>
+              <button type="button" title="Quitar" (click)="transferReceipt.set(null)">
+                <i class="pi pi-times"></i>
+              </button>
+            </div>
+          }
+          @for (file of selectedFiles(); track $index) {
+            <div class="document-row pending">
+              <i class="pi pi-file"></i>
+              <div>
+                <strong>{{ file.name }}</strong>
+                <small>{{ formatFileSize(file.size) }} · se guarda al crear</small>
+              </div>
+              <button type="button" title="Quitar" (click)="removePendingFile($index)">
+                <i class="pi pi-times"></i>
+              </button>
+            </div>
+          }
+        </div>
+      }
+
+      @if (salary()) {
+        @if (documents().length) {
+          <div class="document-list">
+            @for (document of documents(); track document.id) {
+              <div class="document-row">
+                <i [class]="document.tipo === 'COMPROBANTE' ? 'pi pi-receipt' : 'pi pi-file'"></i>
+                <div>
+                  <strong>{{ document.nombre }}</strong>
+                  <small>
+                    {{
+                      document.tipo === 'COMPROBANTE'
+                        ? 'Comprobante de transferencia'
+                        : 'Otro archivo'
+                    }}
+                    · {{ formatFileSize(document.size) }}
+                  </small>
+                </div>
+                <a [href]="documentUrl(document)" title="Descargar"
+                  ><i class="pi pi-download"></i
+                ></a>
+                @if (!locked()) {
+                  <button
+                    type="button"
+                    class="danger"
+                    title="Eliminar"
+                    (click)="deleteDocument(document)"
+                  >
+                    <i class="pi pi-trash"></i>
+                  </button>
+                }
+              </div>
+            }
+          </div>
+        } @else {
+          <div class="files-notice">
+            <i class="pi pi-info-circle"></i>
+            Todavía no hay documentación adjunta.
+          </div>
+        }
+      }
     </section>
 
     <!-- ====================== DISCOUNTS ====================== -->
@@ -479,7 +608,7 @@
           pButton
           type="button"
           class="primary-button"
-          [disabled]="!salary()"
+          [disabled]="locked()"
           (click)="openDiscountCreate()"
         >
           <i class="pi pi-plus"></i>
@@ -488,104 +617,114 @@
       </div>
 
       @if (!salary()) {
-        <div class="discount-disabled">
+        <div class="draft-notice">
           <i class="pi pi-info-circle"></i>
-
-          Primero creá la liquidación para poder agregar descuentos.
-        </div>
-      } @else {
-        <p-table
-          class="desktop-data-table"
-          [value]="discounts()"
-          styleClass="discount-table concept-table"
-        >
-          <ng-template #header>
-            <tr>
-              <th pSortableColumn="descripcion">Descripción <p-sort-icon field="descripcion" /></th>
-              <th pSortableColumn="importe">Importe <p-sort-icon field="importe" /></th>
-              <th></th>
-            </tr>
-          </ng-template>
-
-          <ng-template #body let-discount>
-            <tr>
-              <td>
-                {{ discount.descripcion }}
-              </td>
-
-              <td class="discount-amount">- {{ formatCurrency(discount.importe) }}</td>
-
-              <td>
-                <div class="row-actions">
-                  <button type="button" title="Editar" (click)="openDiscountEdit(discount)">
-                    <i class="pi pi-pencil"></i>
-                  </button>
-
-                  <button
-                    type="button"
-                    class="danger"
-                    title="Eliminar"
-                    (click)="askDeleteDiscount(discount)"
-                  >
-                    <i class="pi pi-trash"></i>
-                  </button>
-                </div>
-              </td>
-            </tr>
-          </ng-template>
-
-          <ng-template #emptymessage>
-            <tr>
-              <td colspan="3">
-                <div class="table-empty">
-                  <i class="pi pi-percentage"></i>
-
-                  <span> No hay descuentos cargados. </span>
-                </div>
-              </td>
-            </tr>
-          </ng-template>
-
-          <ng-template #footer>
-            <tr class="discount-footer">
-              <td>Total descuentos</td>
-
-              <td>- {{ formatCurrency(previewDiscounts()) }}</td>
-
-              <td></td>
-            </tr>
-          </ng-template>
-        </p-table>
-        <div class="mobile-record-list">
-          @for (discount of discounts(); track discount.id) {
-            <article class="mobile-record-card" tabindex="0">
-              <div class="mobile-record-header">
-                <div class="mobile-record-avatar"><i class="pi pi-minus-circle"></i></div>
-                <div>
-                  <small>Descuento</small><strong>{{ discount.descripcion }}</strong>
-                </div>
-              </div>
-              <div class="mobile-record-total">
-                <span>Importe</span
-                ><strong class="mobile-record-negative"
-                  >- {{ formatCurrency(discount.importe) }}</strong
-                >
-              </div>
-              <div class="mobile-record-actions">
-                <button type="button" (click)="openDiscountEdit(discount)">
-                  <i class="pi pi-pencil"></i> Editar</button
-                ><button type="button" class="danger" (click)="askDeleteDiscount(discount)">
-                  <i class="pi pi-trash"></i> Eliminar
-                </button>
-              </div>
-            </article>
-          } @empty {
-            <div class="mobile-record-empty">
-              <i class="pi pi-minus-circle"></i><strong>No hay descuentos cargados</strong>
-            </div>
-          }
+          Los descuentos se registran junto con la liquidación al presionar «Crear liquidación».
         </div>
       }
+
+      <p-table
+        class="desktop-data-table"
+        [value]="discounts()"
+        styleClass="discount-table concept-table"
+      >
+        <ng-template #header>
+          <tr>
+            <th pSortableColumn="descripcion">Descripción <p-sort-icon field="descripcion" /></th>
+            <th pSortableColumn="importe">Importe <p-sort-icon field="importe" /></th>
+            <th></th>
+          </tr>
+        </ng-template>
+
+        <ng-template #body let-discount>
+          <tr>
+            <td>
+              {{ discount.descripcion }}
+            </td>
+
+            <td class="discount-amount">- {{ formatCurrency(discount.importe) }}</td>
+
+            <td>
+              <div class="row-actions">
+                <button
+                  type="button"
+                  title="Editar"
+                  [disabled]="locked()"
+                  (click)="openDiscountEdit(discount)"
+                >
+                  <i class="pi pi-pencil"></i>
+                </button>
+
+                <button
+                  type="button"
+                  class="danger"
+                  title="Eliminar"
+                  [disabled]="locked()"
+                  (click)="askDeleteDiscount(discount)"
+                >
+                  <i class="pi pi-trash"></i>
+                </button>
+              </div>
+            </td>
+          </tr>
+        </ng-template>
+
+        <ng-template #emptymessage>
+          <tr>
+            <td colspan="3">
+              <div class="table-empty">
+                <i class="pi pi-percentage"></i>
+
+                <span> No hay descuentos cargados. </span>
+              </div>
+            </td>
+          </tr>
+        </ng-template>
+
+        <ng-template #footer>
+          <tr class="discount-footer">
+            <td>Total descuentos</td>
+
+            <td>- {{ formatCurrency(previewDiscounts()) }}</td>
+
+            <td></td>
+          </tr>
+        </ng-template>
+      </p-table>
+      <div class="mobile-record-list">
+        @for (discount of discounts(); track discount.id) {
+          <article class="mobile-record-card" tabindex="0">
+            <div class="mobile-record-header">
+              <div class="mobile-record-avatar"><i class="pi pi-minus-circle"></i></div>
+              <div>
+                <small>Descuento</small><strong>{{ discount.descripcion }}</strong>
+              </div>
+            </div>
+            <div class="mobile-record-total">
+              <span>Importe</span
+              ><strong class="mobile-record-negative"
+                >- {{ formatCurrency(discount.importe) }}</strong
+              >
+            </div>
+            <div class="mobile-record-actions">
+              <button type="button" [disabled]="locked()" (click)="openDiscountEdit(discount)">
+                <i class="pi pi-pencil"></i> Editar</button
+              ><button
+                type="button"
+                class="danger"
+                [disabled]="locked()"
+                (click)="askDeleteDiscount(discount)"
+              >
+                <i class="pi pi-trash"></i> Eliminar
+              </button>
+            </div>
+          </article>
+        } @empty {
+          <div class="mobile-record-empty">
+            <i class="pi pi-minus-circle"></i><strong>No hay descuentos cargados</strong>
+          </div>
+        }
+      </div>
     </section>
 
     <!-- ====================== ADDITIONALS ====================== -->
@@ -601,7 +740,7 @@
           pButton
           type="button"
           class="primary-button"
-          [disabled]="!salary()"
+          [disabled]="locked()"
           (click)="openAdditionalCreate()"
         >
           <i class="pi pi-plus"></i>
@@ -610,95 +749,106 @@
       </div>
 
       @if (!salary()) {
-        <div class="discount-disabled">
+        <div class="draft-notice">
           <i class="pi pi-info-circle"></i>
-          Primero creá la liquidación para poder agregar adicionales.
-        </div>
-      } @else {
-        <p-table
-          class="desktop-data-table"
-          [value]="additionals()"
-          styleClass="discount-table concept-table"
-        >
-          <ng-template #header>
-            <tr>
-              <th pSortableColumn="descripcion">Descripción <p-sort-icon field="descripcion" /></th>
-              <th pSortableColumn="importe">Importe <p-sort-icon field="importe" /></th>
-              <th></th>
-            </tr>
-          </ng-template>
-
-          <ng-template #body let-additional>
-            <tr>
-              <td>{{ additional.descripcion }}</td>
-              <td class="cash-value">+ {{ formatCurrency(additional.importe) }}</td>
-              <td>
-                <div class="row-actions">
-                  <button type="button" title="Editar" (click)="openAdditionalEdit(additional)">
-                    <i class="pi pi-pencil"></i>
-                  </button>
-                  <button
-                    type="button"
-                    class="danger"
-                    title="Eliminar"
-                    (click)="askDeleteAdditional(additional)"
-                  >
-                    <i class="pi pi-trash"></i>
-                  </button>
-                </div>
-              </td>
-            </tr>
-          </ng-template>
-
-          <ng-template #emptymessage>
-            <tr>
-              <td colspan="3">
-                <div class="table-empty">
-                  <i class="pi pi-plus-circle"></i>
-                  <span>No hay adicionales cargados.</span>
-                </div>
-              </td>
-            </tr>
-          </ng-template>
-
-          <ng-template #footer>
-            <tr class="discount-footer additional-footer">
-              <td>Total adicionales</td>
-              <td>+ {{ formatCurrency(previewAdditionals()) }}</td>
-              <td></td>
-            </tr>
-          </ng-template>
-        </p-table>
-        <div class="mobile-record-list">
-          @for (additional of additionals(); track additional.id) {
-            <article class="mobile-record-card" tabindex="0">
-              <div class="mobile-record-header">
-                <div class="mobile-record-avatar"><i class="pi pi-plus-circle"></i></div>
-                <div>
-                  <small>Adicional</small><strong>{{ additional.descripcion }}</strong>
-                </div>
-              </div>
-              <div class="mobile-record-total">
-                <span>Importe</span
-                ><strong class="mobile-record-positive"
-                  >+ {{ formatCurrency(additional.importe) }}</strong
-                >
-              </div>
-              <div class="mobile-record-actions">
-                <button type="button" (click)="openAdditionalEdit(additional)">
-                  <i class="pi pi-pencil"></i> Editar</button
-                ><button type="button" class="danger" (click)="askDeleteAdditional(additional)">
-                  <i class="pi pi-trash"></i> Eliminar
-                </button>
-              </div>
-            </article>
-          } @empty {
-            <div class="mobile-record-empty">
-              <i class="pi pi-plus-circle"></i><strong>No hay adicionales cargados</strong>
-            </div>
-          }
+          Los adicionales se registran junto con la liquidación al presionar «Crear liquidación».
         </div>
       }
+
+      <p-table
+        class="desktop-data-table"
+        [value]="additionals()"
+        styleClass="discount-table concept-table"
+      >
+        <ng-template #header>
+          <tr>
+            <th pSortableColumn="descripcion">Descripción <p-sort-icon field="descripcion" /></th>
+            <th pSortableColumn="importe">Importe <p-sort-icon field="importe" /></th>
+            <th></th>
+          </tr>
+        </ng-template>
+
+        <ng-template #body let-additional>
+          <tr>
+            <td>{{ additional.descripcion }}</td>
+            <td class="cash-value">+ {{ formatCurrency(additional.importe) }}</td>
+            <td>
+              <div class="row-actions">
+                <button
+                  type="button"
+                  title="Editar"
+                  [disabled]="locked()"
+                  (click)="openAdditionalEdit(additional)"
+                >
+                  <i class="pi pi-pencil"></i>
+                </button>
+                <button
+                  type="button"
+                  class="danger"
+                  title="Eliminar"
+                  [disabled]="locked()"
+                  (click)="askDeleteAdditional(additional)"
+                >
+                  <i class="pi pi-trash"></i>
+                </button>
+              </div>
+            </td>
+          </tr>
+        </ng-template>
+
+        <ng-template #emptymessage>
+          <tr>
+            <td colspan="3">
+              <div class="table-empty">
+                <i class="pi pi-plus-circle"></i>
+                <span>No hay adicionales cargados.</span>
+              </div>
+            </td>
+          </tr>
+        </ng-template>
+
+        <ng-template #footer>
+          <tr class="discount-footer additional-footer">
+            <td>Total adicionales</td>
+            <td>+ {{ formatCurrency(previewAdditionals()) }}</td>
+            <td></td>
+          </tr>
+        </ng-template>
+      </p-table>
+      <div class="mobile-record-list">
+        @for (additional of additionals(); track additional.id) {
+          <article class="mobile-record-card" tabindex="0">
+            <div class="mobile-record-header">
+              <div class="mobile-record-avatar"><i class="pi pi-plus-circle"></i></div>
+              <div>
+                <small>Adicional</small><strong>{{ additional.descripcion }}</strong>
+              </div>
+            </div>
+            <div class="mobile-record-total">
+              <span>Importe</span
+              ><strong class="mobile-record-positive"
+                >+ {{ formatCurrency(additional.importe) }}</strong
+              >
+            </div>
+            <div class="mobile-record-actions">
+              <button type="button" [disabled]="locked()" (click)="openAdditionalEdit(additional)">
+                <i class="pi pi-pencil"></i> Editar</button
+              ><button
+                type="button"
+                class="danger"
+                [disabled]="locked()"
+                (click)="askDeleteAdditional(additional)"
+              >
+                <i class="pi pi-trash"></i> Eliminar
+              </button>
+            </div>
+          </article>
+        } @empty {
+          <div class="mobile-record-empty">
+            <i class="pi pi-plus-circle"></i><strong>No hay adicionales cargados</strong>
+          </div>
+        }
+      </div>
     </section>
 
     <section class="detail-card garnishments-card">
@@ -714,72 +864,80 @@
           pButton
           type="button"
           class="primary-button"
-          [disabled]="!salary()"
+          [disabled]="locked()"
           (click)="openGarnishmentCreate()"
         >
           <i class="pi pi-plus"></i> Agregar obligación
         </button>
       </div>
       @if (!salary()) {
-        <div class="discount-disabled">
-          <i class="pi pi-info-circle"></i> Primero creá la liquidación.
-        </div>
-      } @else {
-        <div class="garnishment-summary">
-          <div>
-            <small>Total del empleado</small><strong>{{ formatCurrency(previewTotal()) }}</strong>
-          </div>
-          <i class="pi pi-plus"></i>
-          <div>
-            <small>Transferencias a terceros</small
-            ><strong>{{ formatCurrency(garnishmentsTotal()) }}</strong>
-          </div>
-          <i class="pi pi-equals"></i>
-          <div class="company-outflow">
-            <small>Salida total empresa</small
-            ><strong>{{ formatCurrency(companyTotalOutflow()) }}</strong>
-          </div>
-        </div>
-        <div class="garnishment-list">
-          @for (item of garnishments(); track item.id) {
-            <article class="garnishment-item">
-              <div class="garnishment-main">
-                <span class="garnishment-type" [class.suspension]="item.type === 'SUSPENSION'">{{
-                  item.type === 'EMBARGO' ? 'Embargo' : 'Suspensión'
-                }}</span>
-                <div>
-                  <strong>{{ item.beneficiary_name }}</strong
-                  ><small>{{
-                    item.payment_reference || item.beneficiary_document || 'Sin referencia'
-                  }}</small>
-                </div>
-              </div>
-              <div class="garnishment-payment">
-                <strong>{{ formatCurrency(item.importe) }}</strong
-                ><span [class.transferred]="item.transferred">{{
-                  item.transferred ? 'Transferido' : 'Pendiente'
-                }}</span>
-              </div>
-              <div class="row-actions">
-                <button type="button" title="Editar" (click)="openGarnishmentEdit(item)">
-                  <i class="pi pi-pencil"></i></button
-                ><button
-                  type="button"
-                  class="danger"
-                  title="Eliminar"
-                  (click)="askDeleteGarnishment(item)"
-                >
-                  <i class="pi pi-trash"></i>
-                </button>
-              </div>
-            </article>
-          } @empty {
-            <div class="table-empty">
-              <i class="pi pi-shield"></i><span>No hay embargos ni suspensiones cargados.</span>
-            </div>
-          }
+        <div class="draft-notice">
+          <i class="pi pi-info-circle"></i>
+          Los embargos y suspensiones se registran junto con la liquidación al presionar «Crear
+          liquidación».
         </div>
       }
+
+      <div class="garnishment-summary">
+        <div>
+          <small>Total del empleado</small><strong>{{ formatCurrency(previewTotal()) }}</strong>
+        </div>
+        <i class="pi pi-plus"></i>
+        <div>
+          <small>Transferencias a terceros</small
+          ><strong>{{ formatCurrency(garnishmentsTotal()) }}</strong>
+        </div>
+        <i class="pi pi-equals"></i>
+        <div class="company-outflow">
+          <small>Salida total empresa</small
+          ><strong>{{ formatCurrency(companyTotalOutflow()) }}</strong>
+        </div>
+      </div>
+      <div class="garnishment-list">
+        @for (item of garnishments(); track item.id) {
+          <article class="garnishment-item">
+            <div class="garnishment-main">
+              <span class="garnishment-type" [class.suspension]="item.type === 'SUSPENSION'">{{
+                item.type === 'EMBARGO' ? 'Embargo' : 'Suspensión'
+              }}</span>
+              <div>
+                <strong>{{ item.beneficiary_name }}</strong
+                ><small>{{
+                  item.payment_reference || item.beneficiary_document || 'Sin referencia'
+                }}</small>
+              </div>
+            </div>
+            <div class="garnishment-payment">
+              <strong>{{ formatCurrency(item.importe) }}</strong
+              ><span [class.transferred]="item.transferred">{{
+                item.transferred ? 'Transferido' : 'Pendiente'
+              }}</span>
+            </div>
+            <div class="row-actions">
+              <button
+                type="button"
+                title="Editar"
+                [disabled]="locked()"
+                (click)="openGarnishmentEdit(item)"
+              >
+                <i class="pi pi-pencil"></i></button
+              ><button
+                type="button"
+                class="danger"
+                title="Eliminar"
+                [disabled]="locked()"
+                (click)="askDeleteGarnishment(item)"
+              >
+                <i class="pi pi-trash"></i>
+              </button>
+            </div>
+          </article>
+        } @empty {
+          <div class="table-empty">
+            <i class="pi pi-shield"></i><span>No hay embargos ni suspensiones cargados.</span>
+          </div>
+        }
+      </div>
     </section>
   }
 </section>

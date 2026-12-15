@@ -45,8 +45,10 @@ export class Navbar {
   private readonly allItems: NavItem[] = [
     { label: 'Mi portal', icon: 'pi pi-user', routerLink: '/portal', seccion: 'portal' },
     { label: 'Inicio', icon: 'pi pi-home', routerLink: '/home', seccion: 'inicio' },
+    { label: 'Dashboard', icon: 'pi pi-chart-bar', routerLink: '/dashboard', seccion: 'dashboard' },
+    { label: 'Omega Sandbox', icon: 'pi pi-sparkles', routerLink: '/sandbox', seccion: 'sandbox' },
     { label: 'Usuarios', icon: 'pi pi-users', routerLink: '/usuarios', seccion: 'usuarios' },
-    { label: 'Configuración', icon: 'pi pi-cog', routerLink: '/configuracion', seccion: 'configuracion' },
+    // { label: 'Configuración', icon: 'pi pi-cog', routerLink: '/configuracion', seccion: 'configuracion' },
     { label: 'Empleados', icon: 'pi pi-id-card', routerLink: '/empleados', seccion: 'empleados' },
     { label: 'Sueldos', icon: 'pi pi-wallet', routerLink: '/sueldos', seccion: 'sueldos' },
     { label: 'Préstamos', icon: 'pi pi-money-bill', routerLink: '/prestamos', seccion: 'prestamos' },

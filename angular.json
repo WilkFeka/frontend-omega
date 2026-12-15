@@ -71,13 +71,11 @@
         },
         "serve": {
           "options": {
-            "proxyConfig": "proxy.conf.json",
+            "proxyConfig": "proxy.conf.mjs",
             "allowedHosts": [
               "localhost",
               "127.0.0.1",
-              "omegasm.com.ar",
-              "reyser.omegasm.com.ar",
-              "demo.omegasm.com.ar"
+              ".omegasm.com.ar"
             ]
           },
           "builder": "@angular/build:dev-server",

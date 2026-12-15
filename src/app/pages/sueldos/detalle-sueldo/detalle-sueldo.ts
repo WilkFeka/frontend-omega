@@ -22,10 +22,14 @@ import {
   Salary,
   SalaryAdditional,
   SalaryDiscount,
+  SalaryDocument,
   SalaryEmployee,
   SalaryGarnishment,
   SalaryGarnishmentRequest,
   SalaryGarnishmentType,
+  SalaryPeriodStatus,
+  SalaryValidationError,
+  SalaryValidationReason,
 } from '../../../models/salary.model';
 
 interface SalaryForm {
@@ -75,7 +79,7 @@ type MoneyField = 'importe_recibo' | 'ajuste_efectivo';
   ],
   providers: [MessageService, ConfirmationService],
   templateUrl: './detalle-sueldo.html',
-  styleUrl: './detalle-sueldo.scss',
+  styleUrls: ['./detalle-sueldo.scss', './detalle-liquidacion.scss'],
 })
 export class DetalleSueldo implements OnInit {
   private readonly api = inject(Api);
@@ -116,6 +120,24 @@ export class DetalleSueldo implements OnInit {
   readonly formRevision = signal(0);
   readonly selectedFiles = signal<File[]>([]);
   readonly transferReceipt = signal<File | null>(null);
+  readonly uploading = signal(false);
+
+  /** Estado del período: si está cerrado, la liquidación es de solo lectura. */
+  readonly periodStatus = signal<SalaryPeriodStatus | null>(null);
+  readonly locked = computed(() => !!this.periodStatus()?.cerrado);
+
+  /** Motivos devueltos por la regla de la cadena que rechazó la liquidación (flujo 6a). */
+  readonly validationReasons = signal<SalaryValidationReason[]>([]);
+  readonly fieldErrors = signal<Record<string, string>>({});
+
+  /**
+   * Conceptos incorporados al formulario antes de crear la liquidación
+   * (CU-002-004 / 005). Se registran junto con ella, en una sola operación.
+   */
+  readonly draftDiscounts = signal<SalaryDiscount[]>([]);
+  readonly draftAdditionals = signal<SalaryAdditional[]>([]);
+  readonly draftGarnishments = signal<SalaryGarnishment[]>([]);
+  private draftSequence = 0;
 
   private readonly employeeId = this.getEmployeeId();
 
@@ -137,14 +159,28 @@ export class DetalleSueldo implements OnInit {
   private skipNextGuard = false;
 
   readonly discounts = computed(() => {
-    return this.salary()?.discounts ?? [];
+    const salary = this.salary();
+    return salary ? (salary.discounts ?? []) : this.draftDiscounts();
   });
 
   readonly additionals = computed(() => {
-    return this.salary()?.additionals ?? [];
+    const salary = this.salary();
+    return salary ? (salary.additionals ?? []) : this.draftAdditionals();
   });
-  readonly garnishments = computed(() => this.salary()?.garnishments ?? []);
-  readonly garnishmentsTotal = computed(() => Number(this.salary()?.garnishments_total ?? 0));
+  readonly garnishments = computed(() => {
+    const salary = this.salary();
+    return salary ? (salary.garnishments ?? []) : this.draftGarnishments();
+  });
+  readonly documents = computed<SalaryDocument[]>(() => this.salary()?.documents ?? []);
+  readonly hasDrafts = computed(
+    () =>
+      !this.salary() &&
+      this.draftDiscounts().length +
+        this.draftAdditionals().length +
+        this.draftGarnishments().length >
+        0,
+  );
+  readonly garnishmentsTotal = computed(() => this.sumAmounts(this.garnishments()));
   readonly companyTotalOutflow = computed(() => this.previewTotal() + this.garnishmentsTotal());
 
   readonly previewReceipt = computed(() => {
@@ -152,9 +188,7 @@ export class DetalleSueldo implements OnInit {
     return Number(this.salaryForm.importe_recibo || 0);
   });
 
-  readonly previewDiscounts = computed(() => {
-    return Number(this.salary()?.descuentos_total ?? 0);
-  });
+  readonly previewDiscounts = computed(() => this.sumAmounts(this.discounts()));
 
   readonly previewTransfer = computed(() => {
     return Math.max(this.previewReceipt() - this.previewDiscounts(), 0);
@@ -165,9 +199,7 @@ export class DetalleSueldo implements OnInit {
     return Number(this.salaryForm.ajuste_efectivo || 0);
   });
 
-  readonly previewAdditionals = computed(() => {
-    return Number(this.salary()?.adicionales_total ?? 0);
-  });
+  readonly previewAdditionals = computed(() => this.sumAmounts(this.additionals()));
 
   readonly previewTotal = computed(() => {
     return this.previewTransfer() + this.previewCash() + this.previewAdditionals();
@@ -204,8 +236,11 @@ export class DetalleSueldo implements OnInit {
 
       this.employee.set(response.employee);
       this.salary.set(response.salary);
+      this.periodStatus.set(response.estado_periodo);
       this.selectedFiles.set([]);
       this.transferReceipt.set(null);
+      this.clearDrafts();
+      this.clearValidation();
       this.formRevision.update((value) => value + 1);
       this.savedFormSnapshot = JSON.stringify(this.salaryForm);
     } catch (error) {
@@ -290,7 +325,11 @@ export class DetalleSueldo implements OnInit {
   }
 
   hasUnsavedChanges(): boolean {
-    return JSON.stringify(this.salaryForm) !== this.savedFormSnapshot;
+    return (
+      JSON.stringify(this.salaryForm) !== this.savedFormSnapshot ||
+      this.hasDrafts() ||
+      (!this.salary() && (!!this.transferReceipt() || this.selectedFiles().length > 0))
+    );
   }
 
   canDeactivate(): boolean | Promise<boolean> {
@@ -334,78 +373,124 @@ export class DetalleSueldo implements OnInit {
     event.returnValue = '';
   }
 
+  /**
+   * CU-002 paso 5: «Crear liquidación». El backend valida con la cadena de
+   * reglas, calcula los importes y registra todo en una sola transacción.
+   * Si alguna regla rechaza, se muestran sus motivos y no se guarda nada.
+   */
   async saveSalary(): Promise<void> {
-    const importeRecibo = Number(this.salaryForm.importe_recibo || 0);
-
-    const ajusteEfectivo = Number(this.salaryForm.ajuste_efectivo || 0);
-
-    if (importeRecibo < 0) {
-      this.showError('El importe del recibo no puede ser negativo.');
-
+    if (this.locked()) {
+      this.showError('El período está cerrado: no admite cambios.');
       return;
     }
 
-    if (ajusteEfectivo < 0) {
-      this.showError('El ajuste en efectivo no puede ser negativo.');
-
-      return;
-    }
-
-    if (this.previewDiscounts() > importeRecibo) {
-      this.showError('El recibo no puede ser menor al total de descuentos.');
-
-      return;
-    }
-
+    this.clearValidation();
     this.saving.set(true);
+
+    const fields = {
+      importe_recibo: this.salaryForm.importe_recibo,
+      ajuste_efectivo: this.salaryForm.ajuste_efectivo || '0',
+      fecha_pago_prevista: this.salaryForm.fecha_pago_prevista || null,
+      moneda: this.salaryForm.moneda,
+      recibo_entregado: this.salaryForm.recibo_entregado,
+      fecha_entrega_recibo: this.salaryForm.fecha_entrega_recibo || null,
+      recibo_firmado: this.salaryForm.recibo_firmado,
+      transferencia_realizada: this.salaryForm.transferencia_realizada,
+      efectivo_entregado: this.salaryForm.efectivo_entregado,
+      observaciones: this.salaryForm.observaciones.trim(),
+    };
 
     try {
       const current = this.salary();
 
       if (!current) {
-        await firstValueFrom(
-          this.api.createSalary({
-            employee_id: this.employeeId,
-            periodo: this.periodo(),
-            importe_recibo: this.salaryForm.importe_recibo || '0',
-            ajuste_efectivo: this.salaryForm.ajuste_efectivo || '0',
-            fecha_pago_prevista: this.salaryForm.fecha_pago_prevista || null,
-            moneda: this.salaryForm.moneda,
-            recibo_entregado: this.salaryForm.recibo_entregado,
-            fecha_entrega_recibo: this.salaryForm.fecha_entrega_recibo || null,
-            recibo_firmado: this.salaryForm.recibo_firmado,
-            transferencia_realizada: this.salaryForm.transferencia_realizada,
-            efectivo_entregado: this.salaryForm.efectivo_entregado,
-            observaciones: this.salaryForm.observaciones.trim(),
-          }),
+        const created = await firstValueFrom(
+          this.api.createSalary(
+            {
+              employee_id: this.employeeId,
+              periodo: this.periodo(),
+              ...fields,
+              descuentos: this.draftDiscounts().map(({ descripcion, importe }) => ({
+                descripcion,
+                importe,
+              })),
+              adicionales: this.draftAdditionals().map(({ descripcion, importe }) => ({
+                descripcion,
+                importe,
+              })),
+              embargos: this.draftGarnishments().map(({ id: _id, ...item }) => item),
+            },
+            this.transferReceipt(),
+            this.selectedFiles(),
+          ),
         );
 
-        this.showSuccess('Liquidación creada correctamente.');
-      } else {
-        await firstValueFrom(
-          this.api.updateSalary(current.id, {
-            importe_recibo: this.salaryForm.importe_recibo || '0',
-            ajuste_efectivo: this.salaryForm.ajuste_efectivo || '0',
-            fecha_pago_prevista: this.salaryForm.fecha_pago_prevista || null,
-            moneda: this.salaryForm.moneda,
-            recibo_entregado: this.salaryForm.recibo_entregado,
-            fecha_entrega_recibo: this.salaryForm.fecha_entrega_recibo || null,
-            recibo_firmado: this.salaryForm.recibo_firmado,
-            transferencia_realizada: this.salaryForm.transferencia_realizada,
-            efectivo_entregado: this.salaryForm.efectivo_entregado,
-            observaciones: this.salaryForm.observaciones.trim(),
-          }),
+        this.showSuccess(
+          `Liquidación creada. Importe final: ${this.formatCurrency(created.importes.importe_final)}.`,
         );
+      } else {
+        await firstValueFrom(this.api.updateSalary(current.id, fields));
 
         this.showSuccess('Liquidación actualizada correctamente.');
       }
 
       await this.loadDetail();
     } catch (error) {
-      this.showError(this.getApiError(error));
+      this.handleSaveError(error);
     } finally {
       this.saving.set(false);
     }
+  }
+
+  private handleSaveError(error: unknown): void {
+    const body =
+      error instanceof HttpErrorResponse ? (error.error as SalaryValidationError | null) : null;
+
+    if (body?.motivos?.length) {
+      this.validationReasons.set(body.motivos);
+      this.fieldErrors.set(body.errors ?? {});
+      this.showError(
+        body.motivos.length > 1 ? 'Revisá los datos marcados antes de continuar.' : body.detail,
+      );
+      return;
+    }
+
+    this.showError(this.getApiError(error));
+  }
+
+  fieldError(field: string): string | null {
+    return this.fieldErrors()[field] ?? null;
+  }
+
+  reasonTitle(reason: SalaryValidationReason): string {
+    const titles: Record<SalaryValidationReason['regla'], string> = {
+      obligatorios_y_formato: 'Datos incompletos o incorrectos',
+      sin_duplicado: 'Liquidación duplicada',
+      relacion_vigente: 'Relación laboral no vigente',
+      periodo_habilitado: 'Período no habilitado',
+    };
+
+    return titles[reason.regla] ?? 'Validación';
+  }
+
+  private clearValidation(): void {
+    this.validationReasons.set([]);
+    this.fieldErrors.set({});
+  }
+
+  private clearDrafts(): void {
+    this.draftDiscounts.set([]);
+    this.draftAdditionals.set([]);
+    this.draftGarnishments.set([]);
+  }
+
+  private nextDraftId(): number {
+    this.draftSequence -= 1;
+    return this.draftSequence;
+  }
+
+  private sumAmounts(items: { importe: string }[]): number {
+    return items.reduce((total, item) => total + Number(item.importe || 0), 0);
   }
 
   async toggleCancelled(): Promise<void> {
@@ -465,9 +550,7 @@ export class DetalleSueldo implements OnInit {
   // *====================== DISCOUNTS ======================*
 
   openDiscountCreate(): void {
-    if (!this.salary()) {
-      this.showError('Primero tenés que crear la liquidación.');
-
+    if (this.locked()) {
       return;
     }
 
@@ -497,11 +580,6 @@ export class DetalleSueldo implements OnInit {
 
   async saveDiscount(): Promise<void> {
     const salary = this.salary();
-
-    if (!salary) {
-      return;
-    }
-
     const descripcion = this.discountForm.descripcion.trim();
 
     if (!descripcion) {
@@ -513,6 +591,17 @@ export class DetalleSueldo implements OnInit {
     if (Number(this.discountForm.importe) <= 0) {
       this.showError('El importe debe ser mayor a cero.');
 
+      return;
+    }
+
+    if (!salary) {
+      const item = {
+        id: this.editingDiscountId() ?? this.nextDraftId(),
+        descripcion,
+        importe: this.discountForm.importe,
+      };
+      this.draftDiscounts.update((items) => this.upsertDraft(items, item));
+      this.discountDialogVisible.set(false);
       return;
     }
 
@@ -555,7 +644,14 @@ export class DetalleSueldo implements OnInit {
     const salary = this.salary();
     const discount = this.discountToDelete();
 
-    if (!salary || !discount) {
+    if (!discount) {
+      return;
+    }
+
+    if (!salary) {
+      this.draftDiscounts.update((items) => items.filter((item) => item.id !== discount.id));
+      this.deleteDialogVisible.set(false);
+      this.discountToDelete.set(null);
       return;
     }
 
@@ -580,8 +676,7 @@ export class DetalleSueldo implements OnInit {
   // *====================== ADDITIONALS ======================*
 
   openAdditionalCreate(): void {
-    if (!this.salary()) {
-      this.showError('Primero tenés que crear la liquidación.');
+    if (this.locked()) {
       return;
     }
 
@@ -613,8 +708,19 @@ export class DetalleSueldo implements OnInit {
     const descripcion = this.additionalForm.descripcion.trim();
     const importe = Number(this.additionalForm.importe);
 
-    if (!salary || !descripcion || importe <= 0) {
+    if (!descripcion || importe <= 0) {
       this.showError('Ingresá una descripción y un importe mayor a cero.');
+      return;
+    }
+
+    if (!salary) {
+      const item = {
+        id: additionalId ?? this.nextDraftId(),
+        descripcion,
+        importe: this.additionalForm.importe,
+      };
+      this.draftAdditionals.update((items) => this.upsertDraft(items, item));
+      this.additionalDialogVisible.set(false);
       return;
     }
 
@@ -652,7 +758,14 @@ export class DetalleSueldo implements OnInit {
     const salary = this.salary();
     const additional = this.additionalToDelete();
 
-    if (!salary || !additional) {
+    if (!additional) {
+      return;
+    }
+
+    if (!salary) {
+      this.draftAdditionals.update((items) => items.filter((item) => item.id !== additional.id));
+      this.deleteAdditionalDialogVisible.set(false);
+      this.additionalToDelete.set(null);
       return;
     }
 
@@ -673,8 +786,7 @@ export class DetalleSueldo implements OnInit {
   }
 
   openGarnishmentCreate(): void {
-    if (!this.salary()) {
-      this.showError('Primero tenés que crear la liquidación.');
+    if (this.locked()) {
       return;
     }
     this.editingGarnishmentId.set(null);
@@ -703,7 +815,7 @@ export class DetalleSueldo implements OnInit {
   async saveGarnishment(): Promise<void> {
     const salary = this.salary();
     const beneficiary = this.garnishmentForm.beneficiary_name.trim();
-    if (!salary || !beneficiary || Number(this.garnishmentForm.importe) <= 0) {
+    if (!beneficiary || Number(this.garnishmentForm.importe) <= 0) {
       this.showError('Ingresá un destinatario y un importe mayor a cero.');
       return;
     }
@@ -716,6 +828,12 @@ export class DetalleSueldo implements OnInit {
       beneficiary_name: beneficiary,
       transfer_date: this.garnishmentForm.transferred ? this.garnishmentForm.transfer_date : null,
     };
+    if (!salary) {
+      const item = { ...payload, id: this.editingGarnishmentId() ?? this.nextDraftId() };
+      this.draftGarnishments.update((items) => this.upsertDraft(items, item));
+      this.garnishmentDialogVisible.set(false);
+      return;
+    }
     this.saving.set(true);
     try {
       const id = this.editingGarnishmentId();
@@ -739,7 +857,13 @@ export class DetalleSueldo implements OnInit {
   async deleteGarnishment(): Promise<void> {
     const salary = this.salary();
     const item = this.garnishmentToDelete();
-    if (!salary || !item) return;
+    if (!item) return;
+    if (!salary) {
+      this.draftGarnishments.update((items) => items.filter((draft) => draft.id !== item.id));
+      this.deleteGarnishmentDialogVisible.set(false);
+      this.garnishmentToDelete.set(null);
+      return;
+    }
     this.saving.set(true);
     try {
       await firstValueFrom(this.api.deleteSalaryGarnishment(salary.id, item.id));
@@ -772,14 +896,111 @@ export class DetalleSueldo implements OnInit {
     return `${day}/${month}/${year}`;
   }
 
-  selectFiles(event: Event): void {
+  // *====================== DOCUMENTOS (CU-002-003) ======================*
+
+  /**
+   * Si la liquidación ya existe, el archivo se carga en el momento. Si todavía
+   * no, queda en el formulario y se registra junto con la liquidación.
+   */
+  async selectFiles(event: Event): Promise<void> {
     const input = event.target as HTMLInputElement;
-    this.selectedFiles.set(Array.from(input.files ?? []));
+    const files = Array.from(input.files ?? []);
+    input.value = '';
+
+    if (!files.length) {
+      return;
+    }
+
+    if (!this.salary()) {
+      this.selectedFiles.update((current) => [...current, ...files]);
+      return;
+    }
+
+    await this.uploadDocuments('OTRO', files);
   }
 
-  selectTransferReceipt(event: Event): void {
+  async selectTransferReceipt(event: Event): Promise<void> {
     const input = event.target as HTMLInputElement;
-    this.transferReceipt.set(input.files?.[0] ?? null);
+    const file = input.files?.[0] ?? null;
+    input.value = '';
+
+    if (!file) {
+      return;
+    }
+
+    if (!file.name.toLowerCase().endsWith('.pdf')) {
+      this.showError('El comprobante de transferencia tiene que ser un PDF.');
+      return;
+    }
+
+    if (!this.salary()) {
+      this.transferReceipt.set(file);
+      return;
+    }
+
+    await this.uploadDocuments('COMPROBANTE', [file]);
+  }
+
+  removePendingFile(index: number): void {
+    this.selectedFiles.update((files) => files.filter((_, position) => position !== index));
+  }
+
+  documentUrl(document: SalaryDocument): string {
+    return this.api.salaryDocumentUrl(this.salary()!.id, document.id);
+  }
+
+  async deleteDocument(document: SalaryDocument): Promise<void> {
+    const salary = this.salary();
+
+    if (!salary) {
+      return;
+    }
+
+    try {
+      await firstValueFrom(this.api.deleteSalaryDocument(salary.id, document.id));
+      this.salary.set({
+        ...salary,
+        documents: (salary.documents ?? []).filter((item) => item.id !== document.id),
+      });
+      this.showSuccess('Archivo eliminado.');
+    } catch (error) {
+      this.showError(this.getApiError(error));
+    }
+  }
+
+  formatFileSize(size: number): string {
+    if (size < 1024) {
+      return `${size} B`;
+    }
+
+    return size < 1024 * 1024
+      ? `${(size / 1024).toFixed(0)} KB`
+      : `${(size / 1024 / 1024).toFixed(1)} MB`;
+  }
+
+  private async uploadDocuments(tipo: 'COMPROBANTE' | 'OTRO', files: File[]): Promise<void> {
+    const salary = this.salary()!;
+    this.uploading.set(true);
+
+    try {
+      const created = await firstValueFrom(this.api.uploadSalaryDocuments(salary.id, tipo, files));
+      this.salary.set({ ...salary, documents: [...(salary.documents ?? []), ...created] });
+      this.showSuccess(
+        created.length === 1
+          ? `«${created[0].nombre}» adjuntado.`
+          : `${created.length} archivos adjuntados.`,
+      );
+    } catch (error) {
+      this.showError(this.getApiError(error));
+    } finally {
+      this.uploading.set(false);
+    }
+  }
+
+  private upsertDraft<T extends { id: number }>(items: T[], item: T): T[] {
+    return items.some((current) => current.id === item.id)
+      ? items.map((current) => (current.id === item.id ? item : current))
+      : [...items, item];
   }
 
   private getEmployeeId(): number {

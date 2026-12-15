@@ -28,6 +28,12 @@ export interface Employee {
   position: Pick<EmployeePosition, 'id' | 'nombre'> | null;
 }
 
+export interface EmployeeOption {
+  id: number;
+  nombre: string;
+  activo: boolean;
+}
+
 export interface EmployeeListResponse {
   count: number;
   total: number;
